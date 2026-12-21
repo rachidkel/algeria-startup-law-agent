@@ -1,0 +1,113 @@
+{
+  "schema_version": "1.0.0",
+  "agent_name": "Algeria Startup & Data Law Assistant",
+  "last_verified": "2026-12-09",
+  "jurisdiction": "People's Democratic Republic of Algeria",
+  "languages_supported": ["ar", "fr", "en", "ary-dz"],
+  "documents": [
+    {
+      "id": "startup_labels",
+      "file": "01_startup_labels_20_254_25_311.md",
+      "title": "Startup, Innovative Project, Incubator & Scale-up Labels",
+      "legal_texts": [
+        "Executive Decree No. 20-254 (15 September 2020)",
+        "Executive Decree No. 25-311 (1 December 2025)",
+        "Law No. 22-09 (5 May 2022) - SAS"
+      ],
+      "official_portals": ["https://startup.dz/", "https://mde.gov.dz/"],
+      "verification_status": "verified_secondary_and_jora_summaries",
+      "last_verified": "2026-12-09"
+    },
+    {
+      "id": "company_creation",
+      "file": "02_company_creation_legal_forms.md",
+      "title": "Company Creation, Legal Forms & Foreign Ownership",
+      "legal_texts": [
+        "Algerian Commercial Code (amended by Law No. 15-20)",
+        "Law No. 22-09 (5 May 2022) - SAS / SPAS / SPASU",
+        "Finance Law 2020 (repeal of 51/49 in non-strategic sectors)",
+        "Investment Law No. 22-18 (24 July 2022)"
+      ],
+      "official_portals": ["https://sidjilcom.cnrc.dz/", "https://aapi.dz/"],
+      "verification_status": "verified_core_rules_verify_fees_at_portal",
+      "last_verified": "2026-12-09"
+    },
+    {
+      "id": "data_protection",
+      "file": "03_data_protection_18_07_25_11.md",
+      "title": "Personal Data Protection, ANPDP & Cross-Border Transfers",
+      "legal_texts": [
+        "Law No. 18-07 (10 June 2018)",
+        "Law No. 25-11 (24 July 2025)",
+        "ANPDP Deliberation No. 01 (24 December 2025) - DPO"
+      ],
+      "official_portals": ["https://anpdp.dz/", "https://espace-rt.anpdp.dz/"],
+      "verification_status": "verified_amendments_portal_forms_dynamic",
+      "last_verified": "2026-12-09"
+    },
+    {
+      "id": "ecommerce_digital",
+      "file": "04_ecommerce_and_digital_18_05.md",
+      "title": "E-Commerce, Domain/Hosting Mandates & Digital Laws",
+      "legal_texts": [
+        "Law No. 18-05 (10 May 2018) on E-Commerce",
+        "Law No. 18-04 on Post and Electronic Communications",
+        "Order No. 09-04 on ICT Offences"
+      ],
+      "official_portals": ["https://sidjilcom.cnrc.dz/", "https://www.nic.dz/", "https://www.arpce.dz/"],
+      "verification_status": "law_18_05_articles_8_9_38_42_verified",
+      "last_verified": "2026-12-09"
+    },
+    {
+      "id": "taxes_social_autoentrepreneur",
+      "file": "05_taxes_auto_entrepreneur_social_security.md",
+      "title": "Taxes, Startup Incentives, Auto-Entrepreneur & Social Security",
+      "legal_texts": [
+        "Finance Laws 2024, 2025, 2026 (Art. 100 LF 2026)",
+        "Law No. 22-23 on Auto-Entrepreneur Status"
+      ],
+      "official_portals": ["https://www.mfdgi.gov.dz/", "https://anae.dz/", "https://www.cnas.dz/", "https://www.casnos.dz/"],
+      "verification_status": "verified_verify_annual_finance_law",
+      "last_verified": "2026-12-09"
+    },
+    {
+      "id": "portals_and_gaps",
+      "file": "06_official_portals_and_gaps.md",
+      "title": "Official Portals, Verification Rules & Known Uncertainties",
+      "legal_texts": ["Journal Officiel de la République Algérienne (JORADP)"],
+      "official_portals": ["https://www.joradp.dz/", "https://startup.dz/", "https://anpdp.dz/"],
+      "verification_status": "living_registry",
+      "last_verified": "2026-12-09"
+    },
+    {
+      "id": "ar_startup_corporate",
+      "file": "ar_01_startup_and_corporate.md",
+      "title": "الدليل العربي للمؤسسات الناشئة والشركات والاستثمار والمقاول الذاتي",
+      "legal_texts": [
+        "المرسوم التنفيذي رقم 20-254",
+        "المرسوم التنفيذي رقم 25-311",
+        "القانون رقم 22-09 (SAS)",
+        "القانون رقم 22-18 (الاستثمار)",
+        "القانون رقم 15-20",
+        "القانون رقم 22-23 (المقاول الذاتي)"
+      ],
+      "official_portals": ["https://startup.dz/", "https://mde.gov.dz/", "https://sidjilcom.cnrc.dz/", "https://aapi.dz/", "https://anae.dz/"],
+      "verification_status": "verified_arabic_reference",
+      "last_verified": "2026-12-09"
+    },
+    {
+      "id": "ar_data_ecommerce",
+      "file": "ar_02_data_protection_and_ecommerce.md",
+      "title": "الدليل العربي لحماية المعطيات الشخصية والتجارة الإلكترونية",
+      "legal_texts": [
+        "القانون رقم 18-07",
+        "القانون رقم 25-11",
+        "مداولة ANPDP رقم 01 لسنة 2025",
+        "القانون رقم 18-05 (التجارة الإلكترونية)"
+      ],
+      "official_portals": ["https://anpdp.dz/", "https://espace-rt.anpdp.dz/", "https://sidjilcom.cnrc.dz/", "https://www.nic.dz/"],
+      "verification_status": "verified_arabic_reference",
+      "last_verified": "2026-12-09"
+    }
+  ]
+}

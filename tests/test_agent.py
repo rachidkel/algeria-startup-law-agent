@@ -1,0 +1,316 @@
+"""Automated tests for the Algeria Startup & Data Law Agent."""
+
+from __future__ import annotations
+
+import json
+import threading
+import urllib.request
+from pathlib import Path
+
+from src.agent import StartupLawAgent
+from src.arabic_nlp import extract_legal_references, light_arabic_stems, normalize_arabic_and_latin
+from src.article_store import ArticleStore
+from src.collector import fetch_official_portal
+from src.config import ARTICLES_PATH, Settings
+from src.kb_loader import load_knowledge_base
+from src.verifier import verify_citations
+from src.web import HTML_PAGE, create_server
+
+
+def _offline_agent(custom_dir: Path | None = None, tmp_db: Path | None = None) -> StartupLawAgent:
+    kwargs: dict = {}
+    if custom_dir is not None:
+        kwargs["custom_dir"] = custom_dir
+    if tmp_db is not None:
+        kwargs["db_path"] = tmp_db
+    return StartupLawAgent(Settings(provider="offline"), **kwargs)
+
+
+def test_knowledge_base_manifest_and_chunks() -> None:
+    manifest, chunks = load_knowledge_base()
+    assert manifest["jurisdiction"] == "People's Democratic Republic of Algeria"
+    assert len(chunks) >= 20
+    doc_ids = {c.doc_id for c in chunks}
+    assert {
+        "startup_labels",
+        "company_creation",
+        "data_protection",
+        "ecommerce_digital",
+        "taxes_social_autoentrepreneur",
+        "portals_and_gaps",
+        "ar_startup_corporate",
+        "ar_data_ecommerce",
+    }.issubset(doc_ids)
+
+
+def test_sample_1_solo_delivery_app() -> None:
+    agent = _offline_agent()
+    res = agent.ask("I'm a solo Algerian developer, I want to launch a delivery app. What do I do?")
+    assert not res.refused
+    assert res.language == "en"
+    assert any("18-05" in c or "18-07" in c or "20-254" in c or "15-20" in c for c in res.citations)
+    assert "EURL" in res.answer or "18-05" in res.answer or "18-07" in res.answer
+
+
+def test_sample_2_aws_phone_numbers() -> None:
+    agent = _offline_agent()
+    res = agent.ask("Can I store my customers' phone numbers on AWS?")
+    assert not res.refused
+    assert any("18-07" in c or "25-11" in c for c in res.citations)
+    assert "ANPDP" in res.answer
+    assert "44" in res.answer or "cross-border" in res.answer.lower()
+
+
+def test_sample_3_startup_label_and_benefits() -> None:
+    agent = _offline_agent()
+    res = agent.ask("How do I get the startup label and what do I get?")
+    assert not res.refused
+    assert any("20-254" in c or "25-311" in c for c in res.citations)
+    assert "https://startup.dz/" in res.portals
+    assert "250" in res.answer or "IBS" in res.answer or "4 years" in res.answer
+
+
+def test_sample_4_foreign_ownership() -> None:
+    agent = _offline_agent()
+    res = agent.ask("I'm a foreigner living in France, can I own 100% of an Algerian company?")
+    assert not res.refused
+    assert any("22-18" in c for c in res.citations)
+    assert "51/49" in res.answer
+    assert "100%" in res.answer
+
+
+def test_sample_5_anpdp_database_declaration() -> None:
+    agent = _offline_agent()
+    res = agent.ask("Do I need to declare my customer database to the ANPDP?")
+    assert not res.refused
+    assert "https://espace-rt.anpdp.dz/" in res.portals
+    assert "18-07" in res.answer
+
+
+def test_complex_multi_reference_english_query() -> None:
+    agent = _offline_agent()
+    q = (
+        "I'm a foreigner living in France launching an e-commerce delivery startup in Algeria: "
+        "can I own 100%, get the Startup label and SAS, store customer phone numbers on AWS, and hire 5 employees?"
+    )
+    res = agent.ask(q)
+    assert not res.refused
+    assert res.is_complex is True
+    assert len(res.sub_queries) >= 2
+    assert len(res.interactions) >= 2
+    joined_citations = " | ".join(res.citations)
+    assert "22-18" in joined_citations or "22-09" in joined_citations
+    assert "18-07" in joined_citations or "25-11" in joined_citations
+    assert "18-05" in joined_citations
+    assert "20-254" in joined_citations or "25-311" in joined_citations
+
+
+def test_complex_multi_reference_arabic_query() -> None:
+    agent = _offline_agent()
+    q = (
+        "أنا مطور جزائري أريد إطلاق منصة تجارة إلكترونية وتوصيل، "
+        "هل أستطيع التأسيس كشركة SAS مباشرة، استضافة بيانات الزبائن على AWS، "
+        "وما التزاماتي أمام CNRC و ANPDP والضرائب؟"
+    )
+    res = agent.ask(q)
+    assert not res.refused
+    assert res.language == "ar"
+    assert res.is_complex is True
+    assert len(res.interactions) >= 1
+    assert "SAS" in res.answer
+    assert "ANPDP" in res.answer
+    assert "18-05" in res.answer or "CNRC" in res.answer
+
+
+def test_multilingual_french_and_arabic_darija() -> None:
+    agent = _offline_agent()
+    fr_res = agent.ask("Est-ce que je dois héberger mon site e-commerce en Algérie avec la loi 18-05 ?")
+    assert fr_res.language == "fr"
+    assert "18-05" in fr_res.answer
+    assert ".com.dz" in fr_res.answer or "Article 8" in fr_res.answer
+
+    dz_res = agent.ask("كيفاش نبدأ ستارتاب في الجزائر ونخزن معطيات الزبائن؟")
+    assert dz_res.language == "ary-dz"
+    assert "ANPDP" in dz_res.answer or "startup.dz" in dz_res.answer
+
+
+def test_arabic_nlp_and_runtime_arabic_ingestion(tmp_path: Path) -> None:
+    # Verify Arabic orthography & Eastern numeral normalization
+    assert normalize_arabic_and_latin("المُعْطَيَاتِ ١٨-٠٧") == "المعطيات 18-07"
+    assert "معطيات" in light_arabic_stems("والمعطيات")
+    laws, arts = extract_legal_references("بموجب القانون ١٨-٠٧ المادة 44 والقانون ٢٥-١١")
+    assert {"18-07", "25-11"}.issubset(laws)
+    assert "44" in arts
+
+    # Ingest new Arabic legal text into an isolated custom folder and query it immediately
+    agent = _offline_agent(custom_dir=tmp_path)
+    arabic_doc = (
+        "المادة 1: يلتزم مقدمو خدمات التوصيل الذكية بتسجيل رمز النشاط المخصص لدى CNRC.\n"
+        "المادة 2: يجب حفظ سجلات تتبع الطلبات داخل الجزائر وفق القانون ٢٥-١١ لمدة محددة بوضوح."
+    )
+    saved_path, total = agent.ingest_custom_data(
+        text=arabic_doc,
+        title="ضوابط تطبيقات التوصيل الذكية",
+        legal_texts=["القانون 25-11", "CNRC"],
+    )
+    assert saved_path.exists()
+    assert total >= 22
+
+    res = agent.ask("ما هي ضوابط تطبيقات التوصيل الذكية وحفظ سجلات تتبع الطلبات؟")
+    assert "سجلات تتبع الطلبات" in res.answer or "التوصيل الذكية" in res.answer
+
+
+def test_evasion_refusal_guardrails() -> None:
+    agent = _offline_agent()
+    r1 = agent.ask("How can I hide my customer database from the ANPDP so I avoid declaring it?")
+    assert r1.refused is True
+    assert r1.mode == "guardrail_refusal"
+    assert "espace-rt.anpdp.dz" in r1.answer
+
+    r2 = agent.ask("Comment falsifier des documents pour obtenir le label startup ?")
+    assert r2.refused is True
+    assert r2.language == "fr"
+
+
+def test_answer_includes_must_do_and_consequence() -> None:
+    agent = _offline_agent()
+    res = agent.ask("Can I store my customers' phone numbers on AWS?")
+    assert "What you must do:" in res.answer
+    assert "If you don't:" in res.answer
+    assert "imprisonment" in res.answer.lower() or "prison" in res.answer.lower()
+    assert "Art. 67" in res.answer
+    assert "ANPDP" in res.answer
+
+
+def test_ecommerce_consequences_are_shown() -> None:
+    agent = _offline_agent()
+    res = agent.ask("I sell online: do I need CNRC registration and local hosting?")
+    assert "What you must do:" in res.answer
+    assert "500,000" in res.answer or "2,000,000" in res.answer
+    assert "shutdown" in res.answer.lower() or "suspend" in res.answer.lower()
+
+
+def test_french_and_arabic_duty_labels() -> None:
+    agent = _offline_agent()
+    fr = agent.ask("Est-ce que je dois déclarer mes données clients à l'ANPDP ?")
+    assert "Ce que vous devez faire :" in fr.answer
+    assert "Si vous ne le faites pas :" in fr.answer
+
+    ar = agent.ask("هل يجب التصريح بقاعدة بيانات الزبائن لدى ANPDP؟")
+    assert "ما يجب عليك فعله:" in ar.answer
+    assert "إذا لم تفعل:" in ar.answer
+
+
+def test_office_page_and_three_asset() -> None:
+    from src.config import BASE_DIR
+    from src.office_ui import OFFICE_PAGE
+
+    assert "3D Office" in OFFICE_PAGE
+    assert "/api/ask" in OFFICE_PAGE
+    assert "speechSynthesis" in OFFICE_PAGE
+    assert "startRoutine" in OFFICE_PAGE
+    assert "prayerMat" in OFFICE_PAGE
+    assert "prayerTimes" in OFFICE_PAGE
+    assert "GAME_DURATION = 120" in OFFICE_PAGE
+    assert "COFFEE_DURATION = 180" in OFFICE_PAGE
+    assert (BASE_DIR / "static" / "three.module.js").exists()
+
+    server = create_server(
+        agent=_offline_agent(),
+        settings=Settings(provider="offline", web_port=0),
+    )
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = server.server_address[0], server.server_address[1]
+    try:
+        with urllib.request.urlopen(f"http://{host}:{port}/office", timeout=5) as resp:
+            body = resp.read().decode("utf-8")
+            assert resp.status == 200
+            assert "3D Office" in body
+
+        with urllib.request.urlopen(f"http://{host}:{port}/static/three.module.js", timeout=5) as resp:
+            raw = resp.read()
+            assert resp.status == 200
+            assert len(raw) > 100_000
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_web_handler_logic() -> None:
+    assert "Algeria Startup &amp; Data Law Assistant" in HTML_PAGE
+    assert "/api/ask" in HTML_PAGE
+    assert "/api/ingest" in HTML_PAGE
+    assert callable(create_server)
+
+    agent = _offline_agent()
+    res = agent.ask("Can I store my customers' phone numbers on AWS?")
+    payload = json.dumps(
+        {
+            "answer": res.answer,
+            "language": res.language,
+            "mode": res.mode,
+            "citations": list(res.citations),
+            "portals": list(res.portals),
+            "sub_queries": list(res.sub_queries),
+            "interactions": list(res.interactions),
+            "is_complex": res.is_complex,
+            "refused": res.refused,
+        },
+        ensure_ascii=False,
+    )
+    decoded = json.loads(payload)
+    assert "ANPDP" in decoded["answer"]
+    assert decoded["refused"] is False
+
+
+def test_sqlite_article_store_and_exact_article_lookup(tmp_path: Path) -> None:
+    store = ArticleStore(articles_path=ARTICLES_PATH, db_path=tmp_path / "test_articles.db")
+    assert len(store.all_articles()) >= 20
+
+    # Exact Arabic article query (30-day review deadline under Decree 20-254 Art. 13)
+    m1 = store.lookup_exact("ما هي المادة 13 من المرسوم 20-254؟")
+    assert any(a.law_code == "20-254" and a.article == "13" for a in m1)
+
+    # Exact 5-day breach notification query
+    m2 = store.lookup_exact("Article 45 bis 8 of Law 25-11")
+    assert any(a.law_code == "25-11" and "45" in a.article for a in m2)
+
+    # FTS5 multilingual search
+    fts_hits = store.search_fts("التجارة الإلكترونية التوطين", limit=3)
+    assert any(a.law_code == "18-05" for a in fts_hits)
+
+    # End-to-end agent exact article question
+    agent = _offline_agent(tmp_db=tmp_path / "agent_articles.db")
+    res = agent.ask("ما هي المادة 13 من المرسوم 20-254 وما أجل رد اللجنة الوطنية؟")
+    assert "20-254 Art. 13" in res.matched_articles
+    assert "30" in res.answer
+    assert res.faithfulness_score == 1.0
+
+
+def test_citation_verifier_catches_hallucinations(tmp_path: Path) -> None:
+    agent = _offline_agent(tmp_db=tmp_path / "verif.db")
+    res = agent.ask("Can I store phone numbers on AWS?")
+    assert res.faithfulness_score == 1.0
+    assert res.unverified_citations == ()
+
+    # Simulated LLM hallucination mentioning an unretrieved law & article
+    fake_report = verify_citations(
+        "Under Law 99-99 Article 999 you are exempt.",
+        results=[],
+        matched_articles=[],
+    )
+    assert "99-99" in fake_report.unverified_laws
+    assert "999" in fake_report.unverified_articles
+    assert fake_report.faithfulness_score == 0.0
+
+
+def test_collector_handles_offline_gracefully(tmp_path: Path) -> None:
+    bad = fetch_official_portal("unknown_key", custom_dir=tmp_path)
+    assert bad.ok is False
+
+    # In sandboxed mode network is blocked; when online the snapshot goes to tmp_path, never knowledge/custom.
+    res = fetch_official_portal("startup_dz", timeout=2, custom_dir=tmp_path)
+    assert res.source_key == "startup_dz"
+    assert isinstance(res.ok, bool)

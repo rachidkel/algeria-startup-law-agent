@@ -1,0 +1,9 @@
+[project]
+name = "algeria-startup-law-agent"
+version = "1.0.0"
+description = "Multilingual Algeria Startup and Personal Data Law Assistant"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
