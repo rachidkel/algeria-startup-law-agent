@@ -96,6 +96,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .msg.user { align-self: flex-end; background: #1e3a5f; border: 1px solid #2b4c7e; }
   .msg.bot { align-self: flex-start; background: var(--panel-2); border: 1px solid var(--border); }
   .msg[dir="rtl"] { text-align: right; }
+  .msg strong { color: var(--text); }
+  .msg code {
+    font-size: 0.86em; background: rgba(96, 165, 250, 0.12);
+    padding: 1px 5px; border-radius: 5px;
+  }
   .interactions {
     margin-top: 8px; padding: 8px 10px; border-radius: 8px;
     background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.3);
@@ -201,11 +206,31 @@ function isArabic(text) {
   return /[\u0600-\u06FF]/.test(text);
 }
 
+function appendFormatted(parent, text) {
+  // Render **bold** labels and `inline code` with DOM nodes (never innerHTML).
+  const parts = String(text).split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  parts.forEach(part => {
+    if (!part) return;
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      const strong = document.createElement('strong');
+      strong.textContent = part.slice(2, -2);
+      parent.appendChild(strong);
+    } else if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      const code = document.createElement('code');
+      code.textContent = part.slice(1, -1);
+      parent.appendChild(code);
+    } else {
+      parent.appendChild(document.createTextNode(part));
+    }
+  });
+}
+
 function addMsg(text, role, meta) {
   const div = document.createElement('div');
   div.className = 'msg ' + role;
   if (isArabic(text)) div.setAttribute('dir', 'rtl');
-  div.textContent = text;
+  if (role === 'bot') appendFormatted(div, text);
+  else div.textContent = text;
 
   if (meta && meta.interactions && meta.interactions.length) {
     const inter = document.createElement('div');
