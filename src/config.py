@@ -49,6 +49,10 @@ class Settings:
     top_k: int = int(os.getenv("RETRIEVER_TOP_K", "6"))
     web_host: str = os.getenv("WEB_HOST", "127.0.0.1")
     web_port: int = int(os.getenv("WEB_PORT", "8000"))
+    admin_token: str = os.getenv("LEXDZ_ADMIN_TOKEN", "")
+    rate_limit_ask_per_minute: int = int(os.getenv("RATE_LIMIT_ASK_PER_MINUTE", "30"))
+    rate_limit_ingest_per_minute: int = int(os.getenv("RATE_LIMIT_INGEST_PER_MINUTE", "10"))
+    answer_cache_ttl_seconds: int = int(os.getenv("ANSWER_CACHE_TTL_SECONDS", "600"))
 
     def active_provider(self) -> str:
         """Resolve which provider should handle generation."""

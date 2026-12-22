@@ -12,23 +12,31 @@ It answers in exactly four short labelled lines, grounds every reply in a local 
 
 ## Highlights
 
-- **Four-line answers in the user's language** — direct answer, obligation, consequence if ignored, and sources. Refuses requests to falsify documents, evade the ANPDP, or hide personal data.
-- **Exact-article proof** — each answer returns the matching article text from the local corpus with an official portal link, and the UI separates "N exact articles" from "retrieved context only".
+- **Four-line answers in the user's language** — direct answer, obligation, consequence if ignored, and sources. Refuses requests to falsify documents, evade the ANPDP, or hide personal data. Offline Arabic and Darija answers are Arabic-only (no English sentences or English law names leak in).
+- **Streaming answers** — the text chat and the 3D office consume `POST /api/ask/stream` (Server-Sent Events) and show the answer as it is generated, with a graceful fallback to the plain JSON endpoint.
+- **Exact-article proof** — each answer returns the matching article text from the local corpus with an official portal link, and the UI separates "N exact articles" from "retrieved context only". The proof drawer and answer card mirror right-to-left for Arabic/Darija.
 - **Honest legal framing** — both interfaces carry an informational-only / not-legal-advice note pointing to JORADP; fines, prison terms and articles are never invented.
-- **3D isometric office** — a young agent works at his desk, greets you, types while checking the law, and lives an office day: 3-minute coffee break, 2-minute PlayStation session, and prayer on the mat at the real Algiers prayer times. Drag to orbit, scroll to zoom, ask by voice or text.
+- **3D isometric office** — a young agent works at his desk, greets you, types while checking the law, and lives an office day: 3-minute coffee break, 2-minute PlayStation session, and prayer on the mat at the real Algiers prayer times. Drag to orbit, scroll to zoom, ask by voice or text. On phones the answer card becomes a compact bottom sheet and the camera re-frames the whole office above it.
 - **Private per-browser sessions** — each visitor gets an HttpOnly `lexdz_sid` cookie and an isolated conversation history (in-memory, 2-hour TTL).
-- **Resilient by design** — Gemini is the default live provider; if the provider fails or no API key is configured, the grounded offline synthesizer answers instead. The 3D page uses a vendored Three.js module, so it works without a CDN.
-- **Tested and evaluated** — 23 automated tests and a 19-question golden evaluation across EN / FR / AR / Darija, run in CI on Python 3.11 and 3.12.
+- **Resilient by design** — Gemini is the default live provider with retries/backoff and model fallbacks; if the provider still fails or no API key is configured, the grounded offline synthesizer answers instead, the UI shows a visible "offline fallback" notice, and a bounded TTL cache serves repeated fresh questions instantly. The 3D page uses a vendored Three.js module, so it works without a CDN.
+- **Hardened local server** — per-IP rate limits, security headers, question-size guards, and `/api/ingest` protected by an admin token (or restricted to localhost when no token is set).
+- **Tested and evaluated** — 31 automated tests, 5 Playwright UI smoke tests, and a 19-question golden evaluation across EN / FR / AR / Darija, run in CI on Python 3.11 and 3.12.
 
 ## Screenshots
 
-**Answer card with the exact-article proof drawer open** (3D office) and **mobile layout**:
+**Answer card with the exact-article proof drawer open** — English and Arabic (card and proof mirrored right-to-left) — and **mobile layout**:
 
 <p align="center">
-  <img src="docs/screenshots/answer-card.png" width="340" alt="Answer card showing the four labelled lines, exact-article count and not-legal-advice note" />
-  &nbsp;&nbsp;&nbsp;
-  <img src="docs/screenshots/mobile-office.png" width="230" alt="LexDZ 3D office on a 390px mobile viewport" />
+  <img src="docs/screenshots/answer-card.png" width="300" alt="Answer card showing the four labelled lines, exact-article count and not-legal-advice note" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/answer-card-rtl.png" width="300" alt="Arabic answer card mirrored right-to-left with the Arabic proof drawer open" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/mobile-office.png" width="200" alt="LexDZ 3D office on a 390px mobile viewport" />
 </p>
+
+**Arabic answer in the 3D office** (right-to-left card and proof drawer):
+
+![Arabic answer in the 3D office with a right-to-left answer card and proof drawer](docs/screenshots/office-rtl.jpg)
 
 **Text chat with the same proof drawer and disclaimer:**
 
@@ -98,10 +106,10 @@ python -m pip install -r requirements.txt
    - The agent types at his desk while thinking, then turns to you, nods and waves while reading the answer.
    - When you leave him alone he lives a normal office day: he fetches a coffee and sits back down to sip it while scrolling his phone for 3 minutes, or sits on the gaming chair for a 2-minute PlayStation session on the wall TV.
    - The prayer is not random: the page computes the real prayer times for Algiers (Fajr, Dhuhr, Asr, Maghrib, Isha). When the adhan window opens, he stops whatever he is doing, prays two rakats on the mat, and then returns to his desk. The HUD chip shows the next prayer, or "Prayer now" during the window.
-   - Asking a question brings him straight back to the desk before he answers.
+   - Asking a question brings him straight back to the desk before he answers. The answer streams into the card while it is generated.
    - Drag to orbit the camera and scroll to zoom.
    - Click 🎙 and allow the microphone to ask by voice (Chrome/Edge), or type your question.
-   - Click 🔊 to toggle the spoken answer; the answer card on the right always shows the four-line answer, proof drawer and disclaimer.
+   - Click 🔊 to toggle the spoken answer; the answer card on the right always shows the four-line answer, proof drawer and disclaimer. On a phone the card docks at the bottom and the camera re-frames so the office stays visible above it.
    - The page uses the vendored `static/three.module.js`, so it works fully offline.
    - Branding: the full LexDZ logo (`static/logo-2026-full.svg`) hangs as a lit wall sign in the office, and the icon (`static/logo-2026-icon.svg`) is used for the favicon and the header/HUD brand mark on both pages.
    - Deep link: `/office?q=How%20do%20I%20get%20the%20startup%20label%3F` asks that question on load.
@@ -109,7 +117,8 @@ python -m pip install -r requirements.txt
    - Each browser gets its own `lexdz_sid` HttpOnly, SameSite=Lax cookie (2-hour TTL, max 200 sessions) and its own conversation history; visitors never share context. Use **Reset** to clear only your session. Ingested custom texts are shared in the knowledge base.
    - Answers show an **Exact article text (N)** drawer with the article title, the verbatim corpus text and the official portal link. The meta chip counts exact article matches; "Retrieved context only" means no exact article was matched.
    - Both pages carry an informational-only / not-legal-advice note pointing to JORADP.
-   - If the LLM provider errors or all fallback models are unavailable (503/429/404), the answer is produced by the offline synthesizer instead of failing.
+   - If the LLM provider errors or all fallback models are unavailable (503/429/timeout), the answer is produced by the offline synthesizer instead of failing, and the UI displays an **offline fallback** notice instead of hiding the degradation.
+   - Fresh repeated questions are served from a bounded TTL/LRU cache (`ANSWER_CACHE_TTL_SECONDS`, default 10 minutes); the cache is cleared when the knowledge base is reloaded or new data is ingested.
 5. **Evaluate answer quality:**
    ```bash
    python scripts/eval_answers.py --mode offline   # fast, free, deterministic
@@ -122,6 +131,18 @@ python -m pip install -r requirements.txt
    python -m pytest -q
    ```
 
+## API
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/ask` | JSON answer: `answer`, `language`, `mode`, `citations`, `portals`, `article_evidence`, `fallback_reason`, `cached` |
+| `POST /api/ask/stream` | Server-Sent Events (`status`, `delta`, `done`) for live streaming; the `done` event carries the full JSON payload |
+| `POST /api/ingest` | Index custom Arabic/French/English legal text. Requires `X-Admin-Token` when `LEXDZ_ADMIN_TOKEN` is set; otherwise localhost only |
+| `POST /api/reset` | Clear the current browser session's conversation history |
+| `GET /api/health` | Provider, chunk count, and active security/limit settings |
+
+Both ask endpoints accept `{"question": "..."}` and share a per-IP rate limit (`RATE_LIMIT_ASK_PER_MINUTE`, default 30/min) that returns `429` with `Retry-After`. Ingestion has its own limit (`RATE_LIMIT_INGEST_PER_MINUTE`, default 10/min).
+
 ## How It Works
 
 ```
@@ -130,8 +151,10 @@ question
   → query planner (simple / exact-article / complex multi-reference)
   → hybrid retrieval (32 knowledge chunks) + SQLite FTS5 exact-article lookup (22 articles)
   → obligations + citations + verifier
-  → Gemini (or offline grounded synthesizer) + four-label canonicalizer
-  → API response with answer, citations, portals and article_evidence
+  → answer cache check for fresh questions (TTL/LRU)
+  → Gemini streaming with retries + model fallbacks (or offline grounded synthesizer)
+  → four-label canonicalizer + Arabic-only offline synthesis
+  → API response with answer, citations, portals, article_evidence and fallback_reason
   → text chat or 3D office answer card + proof drawer
 ```
 
@@ -140,28 +163,30 @@ question
 | `src/guardrails.py` | Language detection (EN/FR/AR/Darija) and refusal rules |
 | `src/query_planner.py`, `src/retriever.py`, `src/article_store.py` | Multi-reference planning, hybrid retrieval and exact-article SQLite FTS5 lookup |
 | `src/obligations.py`, `src/verifier.py` | Grounded duties/consequences and citation verification |
-| `src/llm_client.py` | Gemini resilient client, provider fallbacks, label canonicalization, offline synthesizer |
-| `src/agent.py` | Orchestrator with per-caller conversation history and `article_evidence` |
-| `src/web.py`, `src/office_ui.py` | Local web server, per-session cookies, text chat and 3D office |
+| `src/llm_client.py` | Gemini streaming + retries/model fallbacks, provider fallbacks, label canonicalization, Arabic-only offline synthesizer |
+| `src/agent.py` | Orchestrator with per-caller history, bounded answer cache, `fallback_reason` and `article_evidence` |
+| `src/web.py`, `src/office_ui.py` | Local web server (SSE, rate limits, security headers, ingest auth), per-session cookies, text chat and 3D office |
 | `scripts/eval_answers.py`, `eval/golden.json` | Golden-question evaluation harness |
-| `tests/` | 23 unit/integration tests (sessions, evidence, guardrails, fallback, evaluation) |
+| `tests/` | 31 unit/integration tests + 5 Playwright UI smoke tests (sessions, evidence, guardrails, fallback, streaming, cache, limits, evaluation) |
 
 ## Quality & CI
 
 `.github/workflows/ci.yml` runs on every push and pull request to `main` (and can be started manually):
 
-- Python **3.11** and **3.12** on `ubuntu-latest`
-- `python -m compileall -q src scripts tests`
-- `python -m pytest -q` — **23 tests**
-- `python scripts/eval_answers.py --mode offline --strict` — **19/19 golden questions**, scored on format, language, refusal and law citations
+- **Tests + offline eval** on Python **3.11** and **3.12** (`ubuntu-latest`):
+  - `python -m compileall -q src scripts tests`
+  - `python -m pytest -q` — **31 tests** (the 5 Playwright UI tests skip when Playwright is not installed)
+  - `python scripts/eval_answers.py --mode offline --strict` — **19/19 golden questions**, scored on format, language, refusal and law citations
+- **UI smoke** on Python **3.12** with Playwright Chromium: `python -m pytest tests/test_ui_smoke.py -q` covers desktop office, Arabic RTL answer + proof, mobile bottom-sheet framing (office stays visible above the card, no horizontal overflow), streamed chat formatting, and the visible fallback notice.
 
 CI forces `LLM_PROVIDER=offline`: no API keys are needed, nothing is billed, and results are deterministic. Live-provider evaluation is optional and manual because it needs a real key and network access.
 
 ## Security, Privacy & Limits
 
 - **No secrets in Git.** `.env`, `knowledge/legal_index.db`, caches and `eval/last_*.json` are git-ignored; `.env.example` is the tracked template. Never commit a real API key.
+- **Ingestion is protected.** When `LEXDZ_ADMIN_TOKEN` is set, `/api/ingest` requires a matching `X-Admin-Token` header. When it is empty, ingestion is accepted only from loopback addresses. The server binds to `127.0.0.1` by default; add TLS/reverse-proxy auth before exposing it.
+- **Abuse and input limits.** Per-IP sliding-window rate limits return `429` with `Retry-After`; questions are capped at 4,000 characters and ingest bodies at 2 MB. Responses carry CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy` headers.
 - **Sessions are in-memory.** They expire after 2 hours of inactivity and are lost on restart. They isolate conversations, not the shared knowledge base.
-- **Local-first admin endpoints.** `/api/ingest` writes shared custom data and is unauthenticated; the server binds to `127.0.0.1` by default. Put authentication and HTTPS in front before exposing it to the internet.
 - **Corpus scope.** The answer quality is bounded by the 22 curated articles and 32 chunks listed above; dynamic rules (fees, thresholds, portal procedures) must be re-verified on official portals. The proof drawer shows what the local corpus contains, not a live JORADP lookup.
 - **Informational only.** This project is not legal advice and is not affiliated with ANPDP, CNRC, startup.dz or any Algerian authority. Always verify the current official text before acting.
 

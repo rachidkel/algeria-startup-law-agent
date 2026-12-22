@@ -51,3 +51,33 @@ jobs:
 
       - name: Run offline golden-question evaluation
         run: python scripts/eval_answers.py --mode offline --strict
+
+  ui-smoke:
+    name: UI smoke (Playwright, offline)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      LLM_PROVIDER: offline
+      PYTHONIOENCODING: utf-8
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install playwright
+
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+
+      - name: Run Playwright UI smoke tests
+        run: python -m pytest tests/test_ui_smoke.py -q

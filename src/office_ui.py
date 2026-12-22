@@ -9,7 +9,7 @@ OFFICE_PAGE = r"""<!DOCTYPE html>
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>3D Office — Algeria Startup &amp; Data Law Assistant</title>
+<title>LexDZ — 3D Office — Algeria Startup &amp; Data Law Assistant</title>
 <link rel="icon" type="image/svg+xml" href="/static/logo-2026-icon.svg" />
 <style>
   :root {
@@ -38,6 +38,14 @@ OFFICE_PAGE = r"""<!DOCTYPE html>
     font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     color: var(--ink); -webkit-font-smoothing: antialiased;
   }
+  :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+  #input:focus-visible { outline: none; }
+  .skip-link {
+    position: fixed; left: 12px; top: -64px; z-index: 30;
+    background: var(--teal); color: #fff; font-weight: 700; font-size: .78rem;
+    padding: 8px 12px; border-radius: 10px; text-decoration: none; transition: top .15s ease;
+  }
+  .skip-link:focus { top: 12px; }
   #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   /* soft vignette to seat the scene into the page */
   body::after {
@@ -218,6 +226,30 @@ OFFICE_PAGE = r"""<!DOCTYPE html>
   }
   .proof-item a { font-size: .66rem; color: var(--teal); }
 
+  /* ---------- loading, streaming, fallback, RTL ---------- */
+  .card-loading {
+    display: flex; align-items: center; gap: 9px; padding: 14px 2px 8px;
+    font-size: .8rem; color: var(--ink-soft);
+  }
+  .loading-dots { display: inline-flex; gap: 3px; }
+  .loading-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--teal); animation: dots 1.2s ease-in-out infinite; }
+  .loading-dots i:nth-child(2) { animation-delay: .18s; }
+  .loading-dots i:nth-child(3) { animation-delay: .36s; }
+  .stream-text { font-size: .83rem; line-height: 1.5; color: #33424e; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .stream-cursor { color: var(--teal); animation: dots 1s ease-in-out infinite; }
+  .fallback-note {
+    margin: 0 0 8px; padding: 8px 10px; border-radius: 9px; font-size: .72rem; line-height: 1.5;
+    background: rgba(180,83,9,.08); border: 1px solid rgba(180,83,9,.26); color: var(--amber);
+  }
+  .card-error { padding: 12px 2px 6px; font-size: .82rem; line-height: 1.5; color: var(--danger); }
+  #answerCard.rtl .sec-value, #answerCard.rtl .chips, #answerCard.rtl #proofBlock { padding-left: 0; padding-right: 30px; }
+  #answerCard.rtl .q-block { padding: 9px 14px 9px 12px; }
+  #answerCard.rtl .q-block::before { left: auto; right: 0; }
+  #answerCard.rtl .proof-item blockquote { border-left: 0; border-right: 2px solid rgba(15,118,110,.35); }
+  #answerCard.rtl .card-title, #answerCard.rtl .sec-label, #answerCard.rtl .q-label, #answerCard.rtl .proof summary {
+    letter-spacing: 0; text-transform: none;
+  }
+
   /* ---------- composer ---------- */
   #dock { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(780px, calc(100vw - 24px)); padding: 10px; z-index: 7; }
   .dock-top { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; padding: 0 2px; }
@@ -267,7 +299,7 @@ OFFICE_PAGE = r"""<!DOCTYPE html>
   @media (max-width: 760px) {
     #hud { max-width: calc(100vw - 32px); padding: 11px 13px; }
     .hud-help { display: none; }
-    #answerCard { top: auto; bottom: 92px; max-height: 58vh; width: calc(100vw - 24px); right: 12px; }
+    #answerCard { top: auto; bottom: 86px; max-height: 42vh; width: calc(100vw - 16px); right: 8px; }
     #bubble { max-width: 240px; font-size: .77rem; }
     #dock { bottom: 8px; padding: 9px; }
     .dock-top { display: none; }
@@ -276,45 +308,52 @@ OFFICE_PAGE = r"""<!DOCTYPE html>
     #ttsBtn { display: none; }
     .prayer { display: none; }
   }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important; animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
 </style>
 </head>
 <body>
-<canvas id="scene"></canvas>
+<a class="skip-link" href="#input">Skip to question</a>
+<canvas id="scene" role="img" aria-label="3D low-poly office where the LexDZ legal agent works"></canvas>
 
 <div id="hud" class="glass">
   <div class="brand">
-    <img class="brand-mark" src="/static/logo-2026-icon.svg" alt="LexDZ logo" />
+    <img class="brand-mark" src="/static/logo-2026-icon.svg" alt="LexDZ logo" width="38" height="38" />
     <div>
-      <h1>Algeria Startup &amp; Data Law</h1>
+      <h1>LexDZ — Algeria Startup &amp; Data Law</h1>
       <p class="brand-sub">3D Office · AR · Darija · FR · EN</p>
     </div>
   </div>
   <p class="hud-help">Ask a question. The agent checks the Algerian texts, then turns to you and reads a short four-line answer.</p>
   <div class="hud-row">
-    <span class="badge" id="statusBadge">Ready</span>
+    <span class="badge" id="statusBadge" role="status" aria-live="polite">Ready</span>
     <span class="prayer" id="prayerChip" title="Next prayer in Algiers">🕌 <span id="prayerLabel">…</span></span>
     <a class="ghost" href="/">Text chat</a>
-    <button class="ghost" id="waveBtn" type="button">Say hi 👋</button>
-    <button class="ghost" id="resetViewBtn" type="button" title="Re-frame the office">⟲ View</button>
+    <button class="ghost" id="waveBtn" type="button" aria-label="Say hello to the legal agent">Say hi 👋</button>
+    <button class="ghost" id="resetViewBtn" type="button" title="Re-frame the office" aria-label="Re-frame the 3D office view">⟲ View</button>
   </div>
 </div>
 
-<div id="bubble" class="glass">
+<div id="bubble" class="glass" aria-hidden="true">
   <span class="bubble-role">Legal agent</span>
   <span id="bubbleText">Welcome! Ask me about creating your startup in Algeria or using customer data.</span>
 </div>
 
-<aside id="answerCard" class="glass" aria-live="polite">
+<aside id="answerCard" class="glass" role="region" aria-label="Answer">
   <header class="card-head">
-    <div class="card-title"><span class="live-dot"></span><span id="cardTitle">Answer</span></div>
+    <div class="card-title"><span class="live-dot" aria-hidden="true"></span><span id="cardTitle">Answer</span></div>
     <div class="card-actions">
-      <button class="icon-mini" id="copyBtn" type="button" title="Copy answer">⧉</button>
-      <button class="icon-mini" id="closeCard" type="button" title="Close">✕</button>
+      <button class="icon-mini" id="copyBtn" type="button" title="Copy answer" aria-label="Copy answer">⧉</button>
+      <button class="icon-mini" id="closeCard" type="button" title="Close" aria-label="Close answer">✕</button>
     </div>
   </header>
   <div class="answer-scroll">
     <div id="questionBlock" class="q-block">
-      <span class="q-label">You asked</span>
+      <span class="q-label" id="qLabel">You asked</span>
       <p id="questionText" dir="auto"></p>
     </div>
     <div id="answerBody"></div>
@@ -338,15 +377,15 @@ OFFICE_PAGE = r"""<!DOCTYPE html>
   </div>
   <form id="form">
     <div class="input-wrap">
-      <textarea id="input" dir="auto" placeholder="Ask about your startup, the label, or customer data…" rows="1"></textarea>
+      <textarea id="input" dir="auto" placeholder="Ask about your startup, the label, or customer data…" rows="1" aria-label="Your legal question"></textarea>
     </div>
-    <button class="icon-btn" id="micBtn" type="button" title="Ask with your voice">🎙</button>
-    <select id="langSel" title="Voice language">
+    <button class="icon-btn" id="micBtn" type="button" title="Ask with your voice" aria-label="Ask with your voice">🎙</button>
+    <select id="langSel" title="Voice language" aria-label="Voice language">
       <option value="en-US">EN</option>
       <option value="fr-FR">FR</option>
       <option value="ar-DZ">AR</option>
     </select>
-    <button class="icon-btn on" id="ttsBtn" type="button" title="Read answers aloud">🔊</button>
+    <button class="icon-btn on" id="ttsBtn" type="button" title="Read answers aloud" aria-label="Read answers aloud" aria-pressed="true">🔊</button>
     <button id="sendBtn" type="submit">Ask <span aria-hidden="true">→</span></button>
   </form>
   <div class="dock-foot">Enter to send · Shift + Enter for a new line · 🎙 for voice</div>
@@ -393,6 +432,7 @@ const ORBIT_CENTER = new THREE.Vector3(0, 2.2, 0);
 let theta = -0.74, phi = 0.98, radius = 46;
 let userZoom = 1.0;
 let zoom = 1.0;
+let cameraFrame = { topPad: 0, availH: 0, bottomReserve: 0, zoom: 1 };
 
 // Eight corners of the room volume, used to frame the office precisely.
 const FIT_CORNERS = [];
@@ -431,10 +471,22 @@ function updateCamera() {
   const W = Math.max(1, window.innerWidth);
   const H = Math.max(1, window.innerHeight);
   const compact = W < 760;
-  const dockReserve = compact ? 96 : 168;
-  const topPad = compact ? 152 : 32;
-  const sidePad = compact ? 16 : 24;
-  const availH = Math.max(140, H - dockReserve - topPad);
+  let bottomReserve = compact ? 96 : 168;
+  // Measure the real dock so the office always sits above it.
+  const dockEl = document.getElementById('dock');
+  if (dockEl) {
+    const dockTop = dockEl.getBoundingClientRect().top;
+    if (dockTop > 0 && dockTop < H) bottomReserve = Math.max(compact ? 84 : 120, H - dockTop + (compact ? 4 : 8));
+  }
+  // On phones the answer card is a bottom sheet: keep the whole office visible above it.
+  const cardEl = document.getElementById('answerCard');
+  if (compact && cardEl && cardEl.classList.contains('show')) {
+    const cardTop = cardEl.getBoundingClientRect().top;
+    if (cardTop > 0) bottomReserve = Math.max(bottomReserve, H - cardTop + 8);
+  }
+  const topPad = compact ? 128 : 32;
+  const sidePad = compact ? 12 : 24;
+  const availH = Math.max(110, H - bottomReserve - topPad);
   const availW = Math.max(140, W - sidePad * 2);
 
   const b = projectedBounds();
@@ -442,8 +494,9 @@ function updateCamera() {
   const fitX = (availW / W) * 2 / Math.max(0.0001, b.maxX - b.minX);
   const fit = Math.min(fitX, fitY);
   zoom = Math.min(2.4, Math.max(0.42, fit * userZoom));
+  cameraFrame = { topPad, availH, bottomReserve, zoom: Number(zoom.toFixed(3)) };
 
-  // Place the office in the middle of the usable band above the composer.
+  // Place the office in the middle of the usable band between the HUD and the bottom UI.
   const usableCenterPx = topPad + availH / 2;
   const usableCenterNdc = 1 - (2 * usableCenterPx) / H;
   const contentCenterNdc = zoom * (b.minY + b.maxY) / 2;
@@ -1961,6 +2014,8 @@ function positionBubble() {
 
 function setBubble(html, show = true) {
   bubbleText.innerHTML = html;
+  const plain = bubbleText.textContent || '';
+  bubbleText.dir = /[\u0600-\u06FF]/.test(plain) ? 'rtl' : 'auto';
   bubble.classList.toggle('show', show);
 }
 
@@ -1972,6 +2027,7 @@ const answerMeta = document.getElementById('answerMeta');
 const proofBlock = document.getElementById('proofBlock');
 const questionBlock = document.getElementById('questionBlock');
 const questionText = document.getElementById('questionText');
+const qLabel = document.getElementById('qLabel');
 const cardTitle = document.getElementById('cardTitle');
 const copyBtn = document.getElementById('copyBtn');
 const input = document.getElementById('input');
@@ -2113,12 +2169,110 @@ function waitForDesk(maxMs = 2600) {
   });
 }
 
+const FALLBACK_TEXT = {
+  en: 'Live AI is temporarily unavailable — showing the grounded offline answer from the local legal corpus.',
+  fr: "L'IA en direct est temporairement indisponible — réponse hors ligne vérifiée à partir du corpus juridique local.",
+  ar: 'الذكاء الاصطناعي المباشر غير متاح مؤقتاً — هذه إجابة محلية موثّقة من النصوص القانونية المحلية.',
+  'ary-dz': 'الذكاء الاصطناعي المباشر ما راهوش متاح دوكا — هادي إجابة محلية موثّقة من النصوص القانونية.'
+};
+
+function openLoadingCard(q) {
+  answerCard.classList.remove('refused', 'rtl');
+  answerCard.setAttribute('dir', 'ltr');
+  answerCard.setAttribute('aria-busy', 'true');
+  cardTitle.textContent = 'Checking…';
+  qLabel.textContent = 'You asked';
+  questionText.textContent = q;
+  questionBlock.hidden = !q;
+  answerBody.innerHTML = '<div class="card-loading" role="status"><span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>Checking the Algerian legal texts…</div>';
+  proofBlock.innerHTML = '';
+  answerMeta.innerHTML = '';
+  answerCard.classList.add('show');
+  const scroll = answerCard.querySelector('.answer-scroll');
+  if (scroll) scroll.scrollTop = 0;
+  updateCamera();
+}
+
+function renderStreaming(text) {
+  const rtl = /[\u0600-\u06FF]/.test(text);
+  answerCard.classList.toggle('rtl', rtl);
+  answerCard.setAttribute('dir', rtl ? 'rtl' : 'ltr');
+  qLabel.textContent = rtl ? 'سؤالك' : 'You asked';
+  answerBody.innerHTML = '<div class="stream-text" dir="auto">'
+    + formatInline(text).replace(/\n/g, '<br>')
+    + '<span class="stream-cursor" aria-hidden="true">▌</span></div>';
+  const scroll = answerCard.querySelector('.answer-scroll');
+  if (scroll) scroll.scrollTop = scroll.scrollHeight;
+}
+
+function showAnswerError(message) {
+  answerCard.removeAttribute('aria-busy');
+  cardTitle.textContent = 'Error';
+  answerBody.innerHTML = '<div class="card-error" role="alert">' + escapeHtml(message) + '</div>';
+  proofBlock.innerHTML = '';
+  answerMeta.innerHTML = '';
+  answerCard.classList.add('show');
+  setState('idle');
+  statusBadge.textContent = 'Error';
+  setBubble(escapeHtml(message), true);
+  updateCamera();
+}
+
+async function streamAsk(q, onDelta) {
+  const res = await fetch('/api/ask/stream', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
+    body: JSON.stringify({ question: q })
+  });
+  const ctype = res.headers.get('Content-Type') || '';
+  if (!res.ok || !res.body || ctype.indexOf('text/event-stream') === -1) {
+    let msg = 'Server error';
+    try { const j = await res.json(); if (j && j.error) msg = j.error; } catch (e) {}
+    const err = new Error(msg);
+    err.status = res.status;
+    throw err;
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  let donePayload = null;
+  let streamError = null;
+  const handle = (block) => {
+    let event = 'message';
+    const dataLines = [];
+    block.split(/\r?\n/).forEach(line => {
+      if (line.indexOf('event:') === 0) event = line.slice(6).trim();
+      else if (line.indexOf('data:') === 0) dataLines.push(line.slice(5).trim());
+    });
+    if (!dataLines.length) return;
+    let payload = {};
+    try { payload = JSON.parse(dataLines.join('\n')); } catch (e) { return; }
+    if (event === 'delta') onDelta(payload.text || '');
+    else if (event === 'done') donePayload = payload;
+    else if (event === 'error') streamError = new Error(payload.error || 'The request failed.');
+  };
+  while (!streamError) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    buf += decoder.decode(chunk.value, { stream: true });
+    let idx;
+    while ((idx = buf.indexOf('\n\n')) !== -1) {
+      const block = buf.slice(0, idx);
+      buf = buf.slice(idx + 2);
+      if (block.trim()) handle(block);
+    }
+  }
+  if (buf.trim() && !streamError) handle(buf);
+  if (streamError) throw streamError;
+  if (!donePayload) throw new Error('The stream ended before a final answer arrived.');
+  return donePayload;
+}
+
 async function ask(question) {
   const q = (question || '').trim();
   if (!q) return;
   lastQuestion = q;
   input.value = '';
-  answerCard.classList.remove('show');
   clearTimeout(idleTimer);
   clearTimeout(routineTimer);
   interruptRoutine();
@@ -2128,35 +2282,65 @@ async function ask(question) {
   setBubble('<span class="bubble-q">“' + escapeHtml(shown) + '”</span>'
     + '<span class="bubble-think">Checking the Algerian texts</span>', true);
   sendBtn.disabled = true;
+  openLoadingCard(q);
+  let streamed = '';
+  let data = null;
   try {
-    const res = await fetch('/api/ask', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question: q })
+    data = await streamAsk(q, (text) => {
+      if (!text) return;
+      streamed += text;
+      renderStreaming(streamed);
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Server error');
-    if (mode !== 'seated') await waitForDesk();
-    showAnswer(data);
-  } catch (err) {
-    setState('idle');
-    setBubble('Request failed: ' + escapeHtml(String(err)), true);
-    statusBadge.textContent = 'Error';
-  } finally {
-    sendBtn.disabled = false;
+  } catch (streamErr) {
+    if (streamErr && streamErr.status === 429) {
+      showAnswerError(streamErr.message || 'Too many requests. Please wait a moment.');
+      sendBtn.disabled = false;
+      return;
+    }
+    // Fallback to the plain JSON endpoint when streaming is unavailable.
+    try {
+      const res = await fetch('/api/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: q })
+      });
+      const payload = await res.json();
+      if (!res.ok) throw new Error(payload.error || 'Server error');
+      data = payload;
+    } catch (err) {
+      showAnswerError('Request failed: ' + (err && err.message ? err.message : err));
+      sendBtn.disabled = false;
+      return;
+    }
   }
+  sendBtn.disabled = false;
+  if (mode !== 'seated') await waitForDesk();
+  showAnswer(data);
 }
 
 const LANG_NAMES = { en: 'English', fr: 'Français', ar: 'العربية', 'ary-dz': 'Darija', ary: 'Darija' };
-const MODE_NAMES = { offline: 'Offline knowledge base', llm: 'AI model', 'llm+rag': 'AI + sources' };
+const MODE_NAMES = {
+  offline: 'Offline knowledge base', llm: 'AI model', 'llm+rag': 'AI + sources',
+  gemini: 'Gemini AI', openai: 'OpenAI', anthropic: 'Claude'
+};
 
 function renderSections(data) {
   const sections = splitAnswer(data.answer);
-  const pieces = sections.map(sec => {
+  const pieces = [];
+  if (data.fallback_reason) {
+    const note = document.createElement('div');
+    note.className = 'fallback-note';
+    note.setAttribute('role', 'note');
+    note.dataset.fallback = data.fallback_reason;
+    note.setAttribute('dir', 'auto');
+    note.textContent = FALLBACK_TEXT[data.language] || FALLBACK_TEXT.en;
+    pieces.push(note.outerHTML);
+  }
+  sections.forEach(sec => {
     const def = SECTION_DEFS.find(d => d.role === sec.role);
     const label = sec.label || (def ? def.fallback : '');
     let html = '<section class="section ' + sec.role + '">'
-      + '<div class="sec-head"><span class="sec-icon">' + sec.icon + '</span>'
+      + '<div class="sec-head"><span class="sec-icon" aria-hidden="true">' + sec.icon + '</span>'
       + '<span class="sec-label" dir="auto">' + escapeHtml(label) + '</span></div>'
       + '<div class="sec-value" dir="auto">' + formatInline(sec.value) + '</div>';
     if (sec.role === 'source') {
@@ -2171,7 +2355,7 @@ function renderSections(data) {
       });
       if (chips.length) html += '<div class="chips">' + chips.join('') + '</div>';
     }
-    return html + '</section>';
+    pieces.push(html + '</section>');
   });
   answerBody.innerHTML = pieces.join('');
 }
@@ -2185,6 +2369,8 @@ function renderMeta(data) {
     answerMeta.appendChild(s);
   };
   if (data.mode) add(MODE_NAMES[data.mode] || data.mode);
+  if (data.fallback_reason) add('Offline fallback', 'context');
+  if (data.cached) add('Cached');
   if (data.language) add(LANG_NAMES[String(data.language).toLowerCase()] || String(data.language).toUpperCase());
   const evidenceCount = (data.article_evidence || []).length;
   if (evidenceCount) add(evidenceCount + ' exact article' + (evidenceCount > 1 ? 's' : ''), 'verified');
@@ -2194,26 +2380,31 @@ function renderMeta(data) {
 function renderProof(data) {
   const evidence = data.article_evidence || [];
   if (!evidence.length) { proofBlock.innerHTML = ''; return; }
-  const rtl = /[\u0600-\u06FF]/.test(data.answer || '');
+  const rtl = data.language === 'ar' || data.language === 'ary-dz' || /[\u0600-\u06FF]/.test(data.answer || '');
   const items = evidence.map(a => {
     const body = rtl && a.body_ar ? a.body_ar : (a.body_en || a.body_ar || '');
     const title = rtl && a.title_ar ? a.title_ar : (a.title_en || a.title_ar || '');
     const quote = body.length > 700 ? body.slice(0, 700) + '…' : body;
     const link = a.portal
-      ? '<a href="' + escapeHtml(a.portal) + '" target="_blank" rel="noopener noreferrer">Official portal ↗</a>'
+      ? '<a href="' + escapeHtml(a.portal) + '" target="_blank" rel="noopener noreferrer">' + (rtl ? 'الموقع الرسمي ↗' : 'Official portal ↗') + '</a>'
       : '';
+    const head = rtl
+      ? 'القانون ' + escapeHtml(String(a.law_code || '')) + ' — المادة ' + escapeHtml(String(a.article || ''))
+      : 'Law ' + escapeHtml(String(a.law_code || '')) + ' — Article ' + escapeHtml(String(a.article || ''));
     return '<div class="proof-item" dir="auto">'
-      + '<div class="pi-head">Law ' + escapeHtml(String(a.law_code || '')) + ' — Article ' + escapeHtml(String(a.article || '')) + '</div>'
+      + '<div class="pi-head">' + head + '</div>'
       + (title ? '<div class="pi-title">' + escapeHtml(title) + '</div>' : '')
       + '<blockquote>' + escapeHtml(quote) + '</blockquote>'
       + link + '</div>';
   }).join('');
-  proofBlock.innerHTML = '<details class="proof"><summary>Exact article text (' + evidence.length + ')</summary>'
+  proofBlock.innerHTML = '<details class="proof"><summary>'
+    + (rtl ? 'نص المادة الكامل (' : 'Exact article text (') + evidence.length + ')</summary>'
     + '<div class="proof-list">' + items + '</div></details>';
 }
 
 function showAnswer(data) {
   const refused = !!data.refused;
+  const rtl = data.language === 'ar' || data.language === 'ary-dz' || /[\u0600-\u06FF]/.test(data.answer || '');
   lastAnswer = String(data.answer || '');
   poseUntil = Date.now() + Math.max(6000, Math.min(18000, lastAnswer.length * 25));
   setState(refused ? 'refused' : 'speaking');
@@ -2221,8 +2412,12 @@ function showAnswer(data) {
   // On phones the answer card owns the screen; the bubble would collide with it.
   if (window.innerWidth < 760) setBubble('', false);
 
+  answerCard.removeAttribute('aria-busy');
   answerCard.classList.toggle('refused', refused);
-  cardTitle.textContent = refused ? 'Request refused' : 'Answer';
+  answerCard.classList.toggle('rtl', rtl);
+  answerCard.setAttribute('dir', rtl ? 'rtl' : 'ltr');
+  cardTitle.textContent = refused ? (rtl ? 'طلب مرفوض' : 'Request refused') : (rtl ? 'الجواب' : 'Answer');
+  qLabel.textContent = rtl ? 'سؤالك' : 'You asked';
   questionText.textContent = lastQuestion;
   questionBlock.hidden = !lastQuestion;
   renderSections(data);
@@ -2231,6 +2426,7 @@ function showAnswer(data) {
   answerCard.classList.add('show');
   const scroll = answerCard.querySelector('.answer-scroll');
   if (scroll) scroll.scrollTop = 0;
+  updateCamera();
 
   const spoken = speak(lastAnswer, data.language);
   if (!spoken) {
@@ -2247,7 +2443,10 @@ input.addEventListener('keydown', (e) => {
 document.querySelectorAll('.chip').forEach(chip => {
   chip.addEventListener('click', () => ask(chip.dataset.q));
 });
-closeCard.addEventListener('click', () => answerCard.classList.remove('show'));
+closeCard.addEventListener('click', () => {
+  answerCard.classList.remove('show');
+  updateCamera();
+});
 copyBtn.addEventListener('click', async () => {
   if (!lastAnswer) return;
   const original = copyBtn.textContent;
@@ -2262,6 +2461,7 @@ copyBtn.addEventListener('click', async () => {
 ttsBtn.addEventListener('click', () => {
   ttsOn = !ttsOn;
   ttsBtn.classList.toggle('on', ttsOn);
+  ttsBtn.setAttribute('aria-pressed', ttsOn ? 'true' : 'false');
   ttsBtn.textContent = ttsOn ? '🔊' : '🔇';
   if (!ttsOn && 'speechSynthesis' in window) window.speechSynthesis.cancel();
 });
@@ -2327,7 +2527,8 @@ window.__officeDebug = () => ({
   hipL: Number(cur.hipL.toFixed(3)),
   kneeL: Number(cur.kneeL.toFixed(3)),
   aRx: Number(cur.aRx.toFixed(3)),
-  eRx: Number(cur.eRx.toFixed(3))
+  eRx: Number(cur.eRx.toFixed(3)),
+  cameraFrame
 });
 window.__officePause = (v) => { paused = !!v; return paused; };
 window.__officeAuto = (v) => {

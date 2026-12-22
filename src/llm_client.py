@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import urllib.error
 import urllib.request
+from typing import Callable
 
 from .article_store import LegalArticle
 from .config import Settings
+from .kb_loader import LegalChunk
 from .obligations import Duty, select_duties
 from .query_planner import QueryPlan
 from .retriever import RetrievalResult, tokenize
@@ -110,12 +113,77 @@ def _call_gemini(
         return res["candidates"][0]["content"]["parts"][0]["text"].strip()
 
 
+_TRANSIENT_ERROR_MARKERS = (
+    "429",
+    "500",
+    "502",
+    "503",
+    "504",
+    "timeout",
+    "timed out",
+    "unavailable",
+    "deadline",
+    "resource_exhausted",
+    "overloaded",
+)
+
+
+def _is_transient_error(exc: Exception) -> bool:
+    """True when retrying the same model or moving to the next one may succeed."""
+    text = str(exc).lower()
+    return any(marker in text for marker in _TRANSIENT_ERROR_MARKERS)
+
+
+def _gemini_stream_once(
+    settings: Settings,
+    system_prompt: str,
+    messages: list[dict[str, str]],
+    on_delta: Callable[[str], None],
+) -> str:
+    """Stream a Gemini answer chunk by chunk. Falls back to one-shot REST if SDK lacks streaming."""
+    try:
+        from google import genai  # type: ignore
+        from google.genai import types  # type: ignore
+    except ImportError:
+        text = _call_gemini(settings, system_prompt, messages)
+        if text:
+            on_delta(text)
+        return text
+
+    client = genai.Client(api_key=settings.gemini_api_key)
+    contents = [
+        types.Content(
+            role="model" if m["role"] == "assistant" else "user",
+            parts=[types.Part.from_text(text=m["content"])],
+        )
+        for m in messages
+    ]
+    stream = client.models.generate_content_stream(
+        model=settings.gemini_model,
+        contents=contents,
+        config=types.GenerateContentConfig(
+            system_instruction=system_prompt,
+            temperature=0.2,
+            max_output_tokens=1200,
+            thinking_config=types.ThinkingConfig(thinking_level="low"),
+        ),
+    )
+    parts: list[str] = []
+    for chunk in stream:
+        text = getattr(chunk, "text", None) or ""
+        if text:
+            parts.append(text)
+            on_delta(text)
+    return "".join(parts).strip()
+
+
 def _call_gemini_resilient(
     settings: Settings,
     system_prompt: str,
     messages: list[dict[str, str]],
+    on_delta: Callable[[str], None] | None = None,
 ) -> str:
-    """Call Gemini, falling back to lighter models on 404/429/503."""
+    """Call Gemini, falling back to lighter models and retrying transient errors with backoff."""
     from dataclasses import replace
 
     models: list[str] = []
@@ -125,14 +193,31 @@ def _call_gemini_resilient(
 
     last_error: Exception | None = None
     for name in models:
-        try:
-            return _call_gemini(replace(settings, gemini_model=name), system_prompt, messages)
-        except Exception as exc:  # noqa: BLE001 - provider errors vary by SDK
-            text = str(exc)
-            fatal = any(code in text for code in ("401", "403", "API_KEY_INVALID", "PERMISSION_DENIED"))
-            last_error = exc
-            if fatal:
-                raise
+        model_settings = replace(settings, gemini_model=name)
+        for attempt in range(2):
+            emitted = False
+
+            def _emit(text: str) -> None:
+                nonlocal emitted
+                emitted = True
+                if on_delta is not None:
+                    on_delta(text)
+
+            try:
+                if on_delta is not None:
+                    return _gemini_stream_once(model_settings, system_prompt, messages, _emit)
+                return _call_gemini(model_settings, system_prompt, messages)
+            except Exception as exc:  # noqa: BLE001 - provider errors vary by SDK
+                text = str(exc)
+                fatal = any(code in text for code in ("401", "403", "API_KEY_INVALID", "PERMISSION_DENIED"))
+                last_error = exc
+                if fatal or emitted:
+                    # Never replay a model over text that was already streamed to the user.
+                    raise
+                if attempt == 0 and _is_transient_error(exc):
+                    time.sleep(0.6)
+                    continue
+                break
     assert last_error is not None
     raise last_error
 
@@ -181,12 +266,27 @@ def _call_anthropic(
     return res["content"][0]["text"].strip()
 
 
+_ARABIC_RE = re.compile(r"[\u0600-\u06FF]")
+
+
+def _has_arabic(text: str) -> bool:
+    return bool(_ARABIC_RE.search(text or ""))
+
+
 def _prefer_lang_order(results: list[RetrievalResult], lang: str) -> list[RetrievalResult]:
-    """Order retrieved chunks so Arabic chunks appear first for Arabic/Darija queries."""
+    """Order retrieved chunks so Arabic-content chunks appear first for Arabic/Darija queries."""
     if lang in ("ar", "ary-dz"):
         return sorted(
             results,
-            key=lambda r: (1 if (r.chunk.doc_id.startswith("ar_") or r.chunk.doc_id.startswith("custom_")) else 0, r.score),
+            key=lambda r: (
+                1
+                if (
+                    r.chunk.doc_id.startswith("ar_")
+                    or (r.chunk.doc_id.startswith("custom_") and _has_arabic(r.chunk.content))
+                )
+                else 0,
+                r.score,
+            ),
             reverse=True,
         )
     return sorted(
@@ -194,6 +294,61 @@ def _prefer_lang_order(results: list[RetrievalResult], lang: str) -> list[Retrie
         key=lambda r: (0 if r.chunk.doc_id.startswith("ar_") else 1, r.score),
         reverse=True,
     )
+
+
+_AR_DOC_DOMAINS: dict[str, set[str]] = {
+    "ar_startup_corporate": {"startup_labels", "company_creation", "taxes_social_autoentrepreneur"},
+    "ar_data_ecommerce": {"data_protection", "ecommerce_digital"},
+}
+
+
+def _localized_law_label(label: str) -> str:
+    """Render a source label in Arabic for offline Arabic/Darija answers (never leave English law names)."""
+    raw = (label or "").strip()
+    if not raw or _has_arabic(raw):
+        return raw
+    low = raw.lower()
+    if "journal officiel" in low:
+        return "الجريدة الرسمية"
+    if "anpdp deliberation" in low:
+        return "مداولة ANPDP رقم 01 لسنة 2025"
+    if "finance law 2020" in low:
+        return "قانون المالية 2020"
+    if "finance laws 2024" in low:
+        return "قوانين المالية 2024-2026 (المادة 100)"
+    if "algerian commercial code" in low:
+        return "القانون التجاري (المعدل بالقانون 15-20)"
+    patterns = (
+        (r"executive decree(?:\s+no\.?)?\s*(\d{2}-\d{2,3})", "المرسوم التنفيذي رقم {}"),
+        (r"investment law(?:\s+no\.?)?\s*(\d{2}-\d{2,3})", "القانون رقم {} (الاستثمار)"),
+        (r"law(?:\s+no\.?)?\s*(\d{2}-\d{2,3})", "القانون رقم {}"),
+        (r"order(?:\s+no\.?)?\s*(\d{2}-\d{2,3})", "الأمر رقم {}"),
+    )
+    for pattern, template in patterns:
+        match = re.search(pattern, low)
+        if match:
+            return template.format(match.group(1))
+    return raw
+
+
+_AR_ARTICLE_IDS = {
+    "Investment": "الاستثمار",
+    "Scale-up": "علامة Scale-up",
+    "Auto-Entrepreneur": "المقاول الذاتي",
+    "SAS": "SAS",
+}
+
+
+def _arabic_article_label(art: LegalArticle) -> str:
+    """Short Arabic source label for an exact article, e.g. 'القانون رقم 22-09 (SAS)'."""
+    name = re.split(r"\s+(?:المؤرخ|المتعلق|الذي|المعدل|المتضمن)\b", (art.law_name_ar or "").strip())[0].strip()
+    if not name:
+        name = f"القانون/المرسوم رقم {art.law_code}"
+    art_id = (art.article or "").strip()
+    if re.search(r"\d", art_id):
+        return f"{name} (المادة {art_id})"
+    # Named article ids (SAS, Investment, Scale-up, Auto-Entrepreneur) are not numbers.
+    return f"{name} ({_AR_ARTICLE_IDS.get(art_id, art_id)})"
 
 
 def _clean_markdown(text: str) -> str:
@@ -245,19 +400,21 @@ def _best_chunk_for_subquery(
     is_ar = lang in ("ar", "ary-dz")
     pool = [r for r in ordered if r.chunk.chunk_id not in used]
     if is_ar:
-        ar_pool = [r for r in pool if r.chunk.doc_id.startswith(("ar_", "custom_"))]
-        for r in ar_pool:
-            if r.matched_subquery == sub_text:
-                return r
-        # Match Arabic chunk by sub_text keyword overlap
+        # Offline Arabic/Darija answers must never borrow an English chunk.
+        ar_pool = [r for r in pool if _has_arabic(r.chunk.content)]
+        if not ar_pool:
+            return None
+        wanted_domains = set(sub_domains)
+        domain_pool = [
+            r for r in ar_pool if wanted_domains & _AR_DOC_DOMAINS.get(r.chunk.doc_id, set())
+        ] or ar_pool
         q_terms = set(tokenize(sub_text, expand=True))
-        if ar_pool and q_terms:
-            best_ar = max(
-                ar_pool,
-                key=lambda r: len(q_terms & set(tokenize(f"{r.chunk.section} {r.chunk.content}", expand=False))),
-            )
-            if len(q_terms & set(tokenize(f"{best_ar.chunk.section} {best_ar.chunk.content}", expand=False))) > 0:
-                return best_ar
+
+        def _overlap(r: RetrievalResult) -> int:
+            return len(q_terms & set(tokenize(f"{r.chunk.section} {r.chunk.content}", expand=False)))
+
+        best_ar = max(domain_pool, key=_overlap)
+        return best_ar if _overlap(best_ar) > 0 else domain_pool[0]
 
     for res in pool:
         if res.matched_subquery == sub_text:
@@ -470,6 +627,28 @@ def normalize_short_answer(
     return "\n".join(lines)
 
 
+def _fallback_reason(exc: Exception) -> str:
+    """Short, user-safe reason code for a provider failure that triggered the offline fallback."""
+    text = str(exc).lower()
+    if "timeout" in text or "timed out" in text or "deadline" in text:
+        return "timeout"
+    if "429" in text or "resource_exhausted" in text or "quota" in text:
+        return "rate_limited"
+    return "unavailable"
+
+
+def _truncate_body(body: str, limit: int = 650) -> str:
+    """Cut an over-long offline answer at a sentence boundary when possible."""
+    if len(body) <= limit:
+        return body
+    cut = body[: limit - 3]
+    ends = [cut.rfind(mark) for mark in (". ", "! ", "؟ ", "? ")]
+    best = max(ends)
+    if best >= limit // 2:
+        return cut[: best + 1].rstrip() + " ..."
+    return cut.rsplit(" ", 1)[0].rstrip() + "..."
+
+
 def _synthesize_offline(
     lang: str,
     plan: QueryPlan,
@@ -479,6 +658,7 @@ def _synthesize_offline(
 ) -> str:
     """Ultra-short two-part answer: direct reply + exact source."""
     ans_hdr, ref_hdr = _TEMPLATE_HEADERS[lang]
+    is_ar = lang in ("ar", "ary-dz")
 
     not_found = {
         "ar": "لم أجد نصاً مطابقاً في القاعدة الحالية.",
@@ -488,10 +668,15 @@ def _synthesize_offline(
     }[lang]
     fallback_refs = "`startup.dz` | `anpdp.dz` | `sidjilcom.cnrc.dz` | `joradp.dz`"
 
-    if not results and not matched_articles:
+    ordered = _prefer_lang_order(results, lang)
+    if is_ar:
+        # Arabic/Darija offline answers are Arabic-only: never borrow an English chunk or article body.
+        ordered = [r for r in ordered if _has_arabic(r.chunk.content)]
+        matched_articles = [a for a in matched_articles if (a.body_ar or "").strip()]
+
+    if not ordered and not matched_articles:
         return f"**{ans_hdr}** {not_found}\n\n**{ref_hdr}** {fallback_refs}"
 
-    is_ar = lang in ("ar", "ary-dz")
     parts: list[str] = []
     refs: list[str] = []
     portals: list[str] = []
@@ -502,7 +687,18 @@ def _synthesize_offline(
         if portal and portal not in portals:
             portals.append(portal)
 
-    ordered = _prefer_lang_order(results, lang)
+    def _article_ref(art: LegalArticle) -> str:
+        if is_ar:
+            return _arabic_article_label(art)
+        return f"Law/Decree {art.law_code} (Art. {art.article})"
+
+    def _chunk_ref(chunk: LegalChunk) -> str:
+        raw = chunk.legal_texts[0] if chunk.legal_texts else ""
+        if not is_ar:
+            return raw
+        label = _localized_law_label(raw)
+        return label if _has_arabic(label) else ""
+
     used_ids: set[str] = set()
 
     if plan.is_complex and len(plan.sub_queries) >= 2:
@@ -512,14 +708,20 @@ def _synthesize_offline(
                 continue
             used_ids.add(best.chunk.chunk_id)
             short = _pick_complete_sentences(best.chunk.content, sq.text, max_sentences=1)
+            if is_ar and short and not _has_arabic(short):
+                short = ""
             if short:
                 parts.append(short)
-            for t in best.chunk.legal_texts[:1]:
-                _add_ref(t)
+            _add_ref(_chunk_ref(best.chunk))
             for p in best.chunk.official_portals[:1]:
                 _add_ref("", p)
         for art in matched_articles[:2]:
-            _add_ref(f"Law/Decree {art.law_code} (Art. {art.article})", art.portal)
+            if is_ar and art.law_code not in " ".join(parts) and art.law_code not in " ".join(refs):
+                # Make sure the directly matched law (e.g. the SAS law) is actually explained.
+                short = _pick_complete_sentences(art.body_ar, plan.original_query, max_sentences=1)
+                if short and _has_arabic(short):
+                    parts.append(short)
+            _add_ref(_article_ref(art), art.portal)
     else:
         # Simple / direct question: 1-2 exact article sentences, then one supporting sentence.
         if matched_articles:
@@ -527,24 +729,28 @@ def _synthesize_offline(
                 text = art.body_ar if is_ar else art.body_en
                 if text:
                     parts.append(text.strip())
-                _add_ref(f"Law/Decree {art.law_code} (Art. {art.article})", art.portal)
+                _add_ref(_article_ref(art), art.portal)
 
         if ordered:
             top_chunk = ordered[0].chunk
             if len(matched_articles) < 2 or top_chunk.doc_id.startswith("custom_"):
                 extra = _pick_complete_sentences(top_chunk.content, plan.original_query, max_sentences=1)
+                if is_ar and extra and not _has_arabic(extra):
+                    extra = ""
                 if extra and extra not in parts:
                     parts.append(extra)
             for t in top_chunk.legal_texts[:2]:
-                _add_ref(t)
+                if is_ar:
+                    _add_ref(_localized_law_label(t) if _has_arabic(_localized_law_label(t)) else "")
+                else:
+                    _add_ref(t)
             for p in top_chunk.official_portals[:2]:
                 _add_ref("", p)
 
     body = re.sub(r"\s+", " ", " ".join(p.strip() for p in parts if p.strip())).strip()
     if not body:
         body = not_found
-    if len(body) > 650:
-        body = body[:647].rsplit(" ", 1)[0] + "..."
+    body = _truncate_body(body)
 
     ref_parts = refs[:3]
     if portals:
@@ -572,11 +778,19 @@ def generate_answer(
     matched_articles: list[LegalArticle],
     lang: str,
     intake_questions: list[str],
-) -> tuple[str, str]:
-    """Generate an answer using the active LLM provider or ultra-concise offline synthesizer."""
+    on_delta: Callable[[str], None] | None = None,
+) -> tuple[str, str, str]:
+    """Generate an answer using the active LLM provider or ultra-concise offline synthesizer.
+
+    Returns ``(answer, mode, fallback_reason)``. ``fallback_reason`` is empty unless a live
+    provider failed and the grounded offline synthesizer produced the answer instead.
+    """
     provider = settings.active_provider()
     if provider == "offline":
-        return _synthesize_offline(lang, plan, results, matched_articles, intake_questions), "offline"
+        answer = _synthesize_offline(lang, plan, results, matched_articles, intake_questions)
+        if on_delta is not None:
+            on_delta(answer)
+        return answer, "offline", ""
 
     articles_block = format_exact_articles(matched_articles)
     context_block = format_retrieved_context(results)
@@ -643,18 +857,29 @@ def generate_answer(
     offline_answer = _synthesize_offline(lang, plan, results, matched_articles, intake_questions)
     if provider == "gemini":
         try:
-            return normalize_short_answer(_call_gemini_resilient(settings, system_prompt, messages), lang, duties=duties), "gemini"
-        except Exception:  # noqa: BLE001 - provider/network failure
-            return offline_answer, "offline"
+            raw = _call_gemini_resilient(settings, system_prompt, messages, on_delta=on_delta)
+            return normalize_short_answer(raw, lang, duties=duties), "gemini", ""
+        except Exception as exc:  # noqa: BLE001 - provider/network failure
+            return offline_answer, "offline", _fallback_reason(exc)
     if provider == "openai":
         try:
-            return normalize_short_answer(_call_openai(settings, system_prompt, messages), lang, duties=duties), "openai"
-        except Exception:  # noqa: BLE001
-            return offline_answer, "offline"
+            raw = _call_openai(settings, system_prompt, messages)
+            answer = normalize_short_answer(raw, lang, duties=duties)
+            if on_delta is not None:
+                on_delta(answer)
+            return answer, "openai", ""
+        except Exception as exc:  # noqa: BLE001
+            return offline_answer, "offline", _fallback_reason(exc)
     if provider == "anthropic":
         try:
-            return normalize_short_answer(_call_anthropic(settings, system_prompt, messages), lang, duties=duties), "anthropic"
-        except Exception:  # noqa: BLE001
-            return offline_answer, "offline"
+            raw = _call_anthropic(settings, system_prompt, messages)
+            answer = normalize_short_answer(raw, lang, duties=duties)
+            if on_delta is not None:
+                on_delta(answer)
+            return answer, "anthropic", ""
+        except Exception as exc:  # noqa: BLE001
+            return offline_answer, "offline", _fallback_reason(exc)
 
-    return offline_answer, "offline"
+    if on_delta is not None:
+        on_delta(offline_answer)
+    return offline_answer, "offline", ""

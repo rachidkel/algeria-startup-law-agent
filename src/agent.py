@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import time
+from collections import OrderedDict
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+from threading import Lock
+from typing import Callable
 
 from .article_store import ArticleStore, LegalArticle
 from .config import ARTICLES_PATH, CUSTOM_DIR, DB_PATH, SYSTEM_PROMPT_PATH, Settings
@@ -39,6 +43,8 @@ class AgentResponse:
     article_evidence: tuple[dict[str, str], ...] = field(default_factory=tuple)
     is_complex: bool = False
     refused: bool = False
+    fallback_reason: str = ""
+    cached: bool = False
 
 
 class StartupLawAgent:
@@ -58,11 +64,43 @@ class StartupLawAgent:
         self.article_store = ArticleStore(articles_path=articles_path, db_path=db_path)
         self.system_prompt = SYSTEM_PROMPT_PATH.read_text(encoding="utf-8")
         self.history: list[dict[str, str]] = []
+        self._cache: OrderedDict[tuple[str, ...], tuple[float, AgentResponse]] = OrderedDict()
+        self._cache_lock = Lock()
+        self._cache_max = 64
+
+    def clear_cache(self) -> None:
+        """Drop every cached answer (used after knowledge-base changes)."""
+        with self._cache_lock:
+            self._cache.clear()
+
+    def _cache_get(self, key: tuple[str, ...]) -> AgentResponse | None:
+        now = time.monotonic()
+        with self._cache_lock:
+            item = self._cache.get(key)
+            if item is None:
+                return None
+            expires_at, response = item
+            if expires_at <= now:
+                self._cache.pop(key, None)
+                return None
+            self._cache.move_to_end(key)
+            return response
+
+    def _cache_put(self, key: tuple[str, ...], response: AgentResponse) -> None:
+        ttl = self.settings.answer_cache_ttl_seconds
+        if ttl <= 0:
+            return
+        with self._cache_lock:
+            self._cache[key] = (time.monotonic() + ttl, response)
+            self._cache.move_to_end(key)
+            while len(self._cache) > self._cache_max:
+                self._cache.popitem(last=False)
 
     def reload_knowledge_base(self) -> int:
         """Reload all curated, custom Arabic/multilingual, and PDF knowledge chunks."""
         self.manifest, self.chunks = load_knowledge_base(custom_dir=self.custom_dir)
         self.retriever = LegalRetriever(self.chunks)
+        self.clear_cache()
         return len(self.chunks)
 
     def ingest_custom_data(
@@ -110,11 +148,16 @@ class StartupLawAgent:
 
         return articles[:6]
 
-    def ask(self, query: str, history: list[dict[str, str]] | None = None) -> AgentResponse:
+    def ask(
+        self,
+        query: str,
+        history: list[dict[str, str]] | None = None,
+        on_delta: Callable[[str], None] | None = None,
+    ) -> AgentResponse:
         """Answer a simple, exact-article, or complex multi-reference founder legal question.
 
         `history` lets a web session keep its own conversation; when omitted the
-        agent's internal history list is used.
+        agent's internal history list is used. `on_delta` receives streamed text chunks.
         """
         hist = self.history if history is None else history
         cleaned = query.strip()
@@ -126,6 +169,25 @@ class StartupLawAgent:
             )
 
         lang = detect_language(cleaned)
+
+        # Fresh single-turn questions are cached (bounded TTL/LRU) so repeated or
+        # retried requests skip a slow provider round-trip. Follow-ups with history
+        # are never cached because their meaning depends on the conversation.
+        cache_key: tuple[str, ...] | None = None
+        if not hist and self.settings.answer_cache_ttl_seconds > 0:
+            cache_key = (
+                cleaned,
+                lang,
+                self.settings.active_provider(),
+                self.settings.gemini_model,
+            )
+            cached = self._cache_get(cache_key)
+            if cached is not None:
+                if on_delta is not None:
+                    on_delta(cached.answer)
+                hist.append({"role": "user", "content": cleaned})
+                hist.append({"role": "assistant", "content": cached.answer})
+                return replace(cached, cached=True)
 
         if is_evasion_request(cleaned):
             refusal = build_refusal_message(lang)
@@ -155,7 +217,7 @@ class StartupLawAgent:
         results: list[RetrievalResult] = self.retriever.retrieve_plan(plan, top_k=effective_k)
         matched_articles = self._gather_articles(cleaned, [sq.text for sq in plan.sub_queries])
 
-        answer, mode = generate_answer(
+        answer, mode, fallback_reason = generate_answer(
             settings=self.settings,
             system_prompt=self.system_prompt,
             user_query=cleaned,
@@ -165,6 +227,7 @@ class StartupLawAgent:
             matched_articles=matched_articles,
             lang=lang,
             intake_questions=intake_qs,
+            on_delta=on_delta,
         )
 
         report: VerificationReport = verify_citations(answer, results, matched_articles)
@@ -211,7 +274,7 @@ class StartupLawAgent:
             }
             for art in matched_articles[:4]
         )
-        return AgentResponse(
+        response = AgentResponse(
             answer=answer,
             language=lang,
             mode=mode,
@@ -226,4 +289,8 @@ class StartupLawAgent:
             article_evidence=evidence,
             is_complex=plan.is_complex,
             refused=False,
+            fallback_reason=fallback_reason,
         )
+        if cache_key is not None and not fallback_reason:
+            self._cache_put(cache_key, response)
+        return response
