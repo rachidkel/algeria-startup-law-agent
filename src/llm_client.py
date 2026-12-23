@@ -15,6 +15,7 @@ from .kb_loader import LegalChunk
 from .obligations import Duty, select_duties
 from .query_planner import QueryPlan
 from .retriever import RetrievalResult, tokenize
+from .verifier import _split_sentences
 
 
 def format_exact_articles(articles: list[LegalArticle]) -> str:
@@ -341,7 +342,10 @@ _AR_ARTICLE_IDS = {
 
 def _arabic_article_label(art: LegalArticle) -> str:
     """Short Arabic source label for an exact article, e.g. 'القانون رقم 22-09 (SAS)'."""
-    name = re.split(r"\s+(?:المؤرخ|المتعلق|الذي|المعدل|المتضمن)\b", (art.law_name_ar or "").strip())[0].strip()
+    name = re.split(
+        r"\s+(?:المؤرخ|المتعلق|الذي|المعدّ?ل|المعدل|المتضمن)(?=\s|$)",
+        (art.law_name_ar or "").strip(),
+    )[0].strip()
     if not name:
         name = f"القانون/المرسوم رقم {art.law_code}"
     art_id = (art.article or "").strip()
@@ -358,17 +362,26 @@ def _clean_markdown(text: str) -> str:
     return text.strip()
 
 
+_STOP_TERMS = frozenset(
+    {
+        "the", "and", "for", "is", "are", "of", "to", "in", "on", "with", "what", "how",
+        "do", "does", "i", "a", "an", "my", "it", "this", "that", "be", "can", "should",
+        "de", "la", "le", "les", "des", "du", "et", "ou", "un", "une", "pour", "que", "qui",
+        "est", "ce", "sur", "dans", "mes", "mon", "je", "il", "elle", "avec",
+        "في", "من", "على", "الى", "عن", "ما", "هل", "و", "او", "التي", "الذي", "هذا", "هذه",
+    }
+)
+
+
 def _pick_complete_sentences(content: str, query_text: str, max_sentences: int = 2) -> str:
     """Pick 1-2 complete, high-relevance sentences without mid-sentence '...' cutoffs."""
-    q_terms = set(tokenize(query_text, expand=True))
+    q_terms = set(tokenize(query_text, expand=True)) - _STOP_TERMS
     candidates: list[str] = []
     for raw_line in content.splitlines():
         ln = _clean_markdown(raw_line)
         if len(ln) < 22 or ln.endswith(":"):
             continue
-        # Split long lines into complete sentences where possible
-        parts = re.split(r"(?<=[.!؟])\s+", ln)
-        for p in parts:
+        for p in _split_sentences(ln):
             p = p.strip()
             if len(p) >= 20:
                 candidates.append(p)
@@ -378,7 +391,7 @@ def _pick_complete_sentences(content: str, query_text: str, max_sentences: int =
 
     scored: list[tuple[int, int, str]] = []
     for idx, sent in enumerate(candidates):
-        overlap = len(q_terms & set(tokenize(sent, expand=False)))
+        overlap = len(q_terms & (set(tokenize(sent, expand=False)) - _STOP_TERMS))
         scored.append((overlap, -idx, sent))
     scored.sort(reverse=True)
 
@@ -401,7 +414,11 @@ def _best_chunk_for_subquery(
     pool = [r for r in ordered if r.chunk.chunk_id not in used]
     if is_ar:
         # Offline Arabic/Darija answers must never borrow an English chunk.
-        ar_pool = [r for r in pool if _has_arabic(r.chunk.content)]
+        # Prefer the evidence retrieved for this exact sub-question, then fall back
+        # to any unused Arabic chunk in the same domain.
+        own = [r for r in pool if r.matched_subquery == sub_text]
+        ar_own = [r for r in own if _has_arabic(r.chunk.content)]
+        ar_pool = ar_own or [r for r in pool if _has_arabic(r.chunk.content)]
         if not ar_pool:
             return None
         wanted_domains = set(sub_domains)
@@ -416,13 +433,65 @@ def _best_chunk_for_subquery(
         best_ar = max(domain_pool, key=_overlap)
         return best_ar if _overlap(best_ar) > 0 else domain_pool[0]
 
-    for res in pool:
-        if res.matched_subquery == sub_text:
-            return res
-    for res in pool:
-        if res.chunk.doc_id in sub_domains:
-            return res
+    own = [
+        res
+        for res in pool
+        if res.matched_subquery == sub_text and (not sub_domains or res.chunk.doc_id in sub_domains)
+    ]
+    if own:
+        return own[0]
+    in_domain = [res for res in pool if res.chunk.doc_id in sub_domains]
+    if in_domain:
+        return in_domain[0]
     return pool[0] if pool else (ordered[0] if ordered else None)
+
+
+def _best_extra_sentence(
+    query: str,
+    ordered: list[RetrievalResult],
+    is_ar: bool,
+    existing_parts: list[str],
+    top_n: int = 3,
+    preferred_docs: set[str] | None = None,
+) -> str:
+    """Pick one relevant, non-duplicate sentence from the top retrieved chunks."""
+    q_terms = set(tokenize(query, expand=True)) - _STOP_TERMS
+    if not q_terms:
+        return ""
+    existing_tokens = [
+        set(tokenize(part, expand=False)) - _STOP_TERMS for part in existing_parts if part
+    ]
+    candidates = [
+        res
+        for res in ordered[: max(top_n, 8)]
+        if not (is_ar and not _has_arabic(res.chunk.content))
+    ]
+    if preferred_docs:
+        in_domain = [res for res in candidates if res.chunk.doc_id in preferred_docs]
+        if in_domain:
+            candidates = in_domain
+    candidates = candidates[:top_n] if not preferred_docs else candidates
+    best = ""
+    best_score = 0
+    for res in candidates:
+        content = res.chunk.content
+        sent = _pick_complete_sentences(content, query, max_sentences=1)
+        if not sent or (is_ar and not _has_arabic(sent)):
+            continue
+        sent_tokens = set(tokenize(sent, expand=False)) - _STOP_TERMS
+        if not sent_tokens:
+            continue
+        # Skip a sentence that mostly repeats an article body already included.
+        if any(
+            len(sent_tokens & prior) / max(len(sent_tokens | prior), 1) >= 0.6
+            for prior in existing_tokens
+        ):
+            continue
+        score = len(q_terms & sent_tokens)
+        if score > best_score:
+            best = sent
+            best_score = score
+    return best
 
 
 _TEMPLATE_HEADERS = {
@@ -702,21 +771,48 @@ def _synthesize_offline(
     used_ids: set[str] = set()
 
     if plan.is_complex and len(plan.sub_queries) >= 2:
+        covered_domains: set[str] = set()
+        covered_article_laws: set[str] = set()
         for sq in plan.sub_queries[:3]:
+            sq_domains = set(sq.domains)
+            if sq_domains and sq_domains <= covered_domains:
+                continue
             best = _best_chunk_for_subquery(sq.text, sq.domains, ordered, used_ids, lang)
             if best is None:
                 continue
+            covered_domains |= sq_domains
             used_ids.add(best.chunk.chunk_id)
-            short = _pick_complete_sentences(best.chunk.content, sq.text, max_sentences=1)
+            short = _pick_complete_sentences(best.chunk.content, plan.original_query, max_sentences=1)
             if is_ar and short and not _has_arabic(short):
                 short = ""
-            if short:
-                parts.append(short)
             _add_ref(_chunk_ref(best.chunk))
             for p in best.chunk.official_portals[:1]:
                 _add_ref("", p)
-        for art in matched_articles[:2]:
-            if is_ar and art.law_code not in " ".join(parts) and art.law_code not in " ".join(refs):
+            if is_ar:
+                # If a directly matched article answers this sub-question more
+                # precisely than the generic knowledge chunk (e.g. the SAS law),
+                # prefer its sentence so it is not crowded out by truncation.
+                sq_terms = set(tokenize(sq.text, expand=True)) - _STOP_TERMS
+                best_score = len(sq_terms & (set(tokenize(short, expand=True)) - _STOP_TERMS))
+                chosen_art = None
+                chosen_sent = ""
+                for art in matched_articles[:4]:
+                    if art.law_code in covered_article_laws:
+                        continue
+                    cand = _pick_complete_sentences(art.body_ar, sq.text, max_sentences=1)
+                    if not cand or not _has_arabic(cand):
+                        continue
+                    score = len(sq_terms & (set(tokenize(cand, expand=True)) - _STOP_TERMS))
+                    if score > best_score:
+                        chosen_art, chosen_sent, best_score = art, cand, score
+                if chosen_art is not None:
+                    covered_article_laws.add(chosen_art.law_code)
+                    short = chosen_sent
+                    _add_ref(_article_ref(chosen_art), chosen_art.portal)
+            if short:
+                parts.append(short)
+        for art in matched_articles[:4]:
+            if is_ar and art.law_code not in covered_article_laws and art.law_code not in " ".join(parts) and art.law_code not in " ".join(refs):
                 # Make sure the directly matched law (e.g. the SAS law) is actually explained.
                 short = _pick_complete_sentences(art.body_ar, plan.original_query, max_sentences=1)
                 if short and _has_arabic(short):
@@ -733,12 +829,31 @@ def _synthesize_offline(
 
         if ordered:
             top_chunk = ordered[0].chunk
-            if len(matched_articles) < 2 or top_chunk.doc_id.startswith("custom_"):
+            extra = ""
+            if top_chunk.doc_id.startswith("custom_"):
+                # Runtime-ingested custom documents outrank curated context.
                 extra = _pick_complete_sentences(top_chunk.content, plan.original_query, max_sentences=1)
                 if is_ar and extra and not _has_arabic(extra):
                     extra = ""
+                if extra:
+                    parts.insert(0, extra)
+            else:
+                preferred_docs = set(plan.all_domains)
+                if is_ar:
+                    preferred_docs |= {
+                        doc_id
+                        for doc_id, doms in _AR_DOC_DOMAINS.items()
+                        if doms & set(plan.all_domains)
+                    }
+                extra = _best_extra_sentence(
+                    plan.original_query,
+                    ordered,
+                    is_ar,
+                    parts,
+                    preferred_docs=preferred_docs,
+                )
                 if extra and extra not in parts:
-                    parts.append(extra)
+                    parts.insert(min(1, len(parts)), extra)
             for t in top_chunk.legal_texts[:2]:
                 if is_ar:
                     _add_ref(_localized_law_label(t) if _has_arabic(_localized_law_label(t)) else "")

@@ -7,7 +7,7 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
-from .arabic_nlp import extract_legal_references, normalize_arabic_and_latin
+from .arabic_nlp import expand_article_ids, extract_legal_references, normalize_arabic_and_latin
 from .config import ARTICLES_PATH, DB_PATH
 from .query_planner import detect_domains
 from .retriever import tokenize
@@ -114,39 +114,37 @@ class ArticleStore:
         """Return all indexed structured legal articles."""
         return list(self._articles)
 
+    @staticmethod
+    def _law_matches(record_law: str, query_laws: set[str]) -> bool:
+        if record_law in query_laws:
+            return True
+        # Articles inserted by Law 25-11 are part of Law 18-07 as amended, so a
+        # query citing Law 18-07 may legitimately resolve to a 25-11 record.
+        return record_law == "25-11" and "18-07" in query_laws
+
     def lookup_exact(self, query: str) -> list[LegalArticle]:
-        """Return articles matching explicit law codes and/or article numbers in a query."""
+        """Return articles matching explicit law codes and/or article numbers in a query.
+
+        Law and article are matched together (``Law 18-07, Art. 38`` never resolves
+        to a Law 18-05 Article 38 record). Ranges stored or queried as ``12-13`` /
+        ``10 à 12`` are expanded and compared canonically, including bis/ter and
+        Arabic ``مكرر`` forms.
+        """
         laws, articles = extract_legal_references(query)
         if not laws and not articles:
             return []
 
-        norm_q = normalize_arabic_and_latin(query)
+        query_ids = expand_article_ids(articles)
         matches: list[LegalArticle] = []
         for art in self._articles:
-            art_norm = normalize_arabic_and_latin(art.article)
-            law_hit = art.law_code in laws
-            art_hit = False
-            for a in articles:
-                a_norm = normalize_arabic_and_latin(a)
-                if a_norm == art_norm or a_norm in art_norm.split("-"):
-                    art_hit = True
-                    break
-                # Handle range entries like "32-38" or "10-12"
-                if "-" in art_norm and a_norm.isdigit():
-                    parts = art_norm.split("-")
-                    if len(parts) == 2 and all(p.isdigit() for p in parts):
-                        if int(parts[0]) <= int(a_norm) <= int(parts[1]):
-                            art_hit = True
-                            break
-                # Handle "45 bis 8" vs "45 مكرر 8"
-                if "bis" in art_norm and "45" in a_norm and ("8" in a_norm or "مكرر" in norm_q or "bis" in norm_q):
-                    art_hit = True
-                    break
+            record_ids = expand_article_ids([art.article])
+            law_hit = self._law_matches(art.law_code, laws)
+            art_hit = bool(record_ids & query_ids)
 
             if (laws and articles and law_hit and art_hit) or (not laws and art_hit) or (laws and not articles and law_hit):
                 matches.append(art)
 
-        return matches[:6]
+        return matches[:30]
 
     def search_fts(self, query: str, limit: int = 4) -> list[LegalArticle]:
         """Run domain-aware expanded multilingual FTS5 search over structured articles."""

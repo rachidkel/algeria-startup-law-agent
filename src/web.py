@@ -208,7 +208,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     </div>
     <textarea id="ingestText" rows="4" dir="auto" placeholder="Paste Arabic (or French/English) legal articles, notes, or JORA excerpts here..." aria-label="Legal text to index"></textarea>
     <div class="ingest-row">
-      <input id="ingestToken" type="password" autocomplete="off" placeholder="Admin token (only if LEXDZ_ADMIN_TOKEN is configured)" aria-label="Admin token" />
+      <input id="ingestToken" type="password" autocomplete="off" placeholder="Admin token (matches LEXDZ_ADMIN_TOKEN on the server)" aria-label="Admin token" />
     </div>
     <div class="ingest-row">
       <button class="toggle-btn" id="ingestSubmit" type="button">Save &amp; Index into Agent</button>
@@ -233,7 +233,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <button class="reset" type="button" id="resetBtn">Reset</button>
     <button class="send" type="submit" id="sendBtn">Ask</button>
   </form>
-  <p class="disclaimer">Informational only — not legal advice. The proof block shows the exact article text from the local corpus; always verify the current wording on <a href="https://www.joradp.dz/" target="_blank" rel="noopener noreferrer">JORADP</a> and the official portal before acting.</p>
+  <p class="disclaimer">Informational only — not legal advice. The proof block shows <strong>Article summaries</strong> from the local corpus, not certified verbatim JORADP wording; always verify the current official text on <a href="https://www.joradp.dz/" target="_blank" rel="noopener noreferrer">JORADP</a> and the official portal before acting.</p>
   <div id="srStatus" class="sr-only" aria-live="polite"></div>
 </div>
 
@@ -350,7 +350,7 @@ function addMsg(text, role, meta, opts) {
     proof.className = 'proof';
     if (ar) proof.setAttribute('dir', 'rtl');
     const summary = document.createElement('summary');
-    summary.textContent = (ar ? 'نص المادة الكامل (' : 'Exact article text (') + meta.article_evidence.length + ')';
+    summary.textContent = (ar ? 'ملخص المادة (' : 'Article summary (') + meta.article_evidence.length + ')';
     proof.appendChild(summary);
     meta.article_evidence.forEach(a => {
       const item = document.createElement('div');
@@ -504,7 +504,7 @@ async function sendQuestion(q) {
   addMsg(data.answer, 'bot', data);
   const complexTag = data.is_complex ? ' • multi-ref' : '';
   const proofCount = (data.article_evidence || []).length;
-  const verTag = proofCount ? ' • ' + proofCount + ' exact article' + (proofCount > 1 ? 's' : '') : ' • context only';
+  const verTag = proofCount ? ' • ' + proofCount + (proofCount > 1 ? ' article summaries' : ' article summary') : ' • context only';
   let badge = data.mode + ' • ' + data.language + complexTag + verTag;
   if (data.cached) badge += ' • cached';
   if (data.fallback_reason) badge += ' • offline fallback';
@@ -603,17 +603,18 @@ def _is_loopback(host: str) -> bool:
 
 
 def _ingest_allowed(admin_token: str, provided_token: str, client_ip: str) -> tuple[bool, int, str]:
-    """Ingest is either token-protected or localhost-only when no token is configured."""
-    if admin_token:
-        if not provided_token or not secrets.compare_digest(provided_token, admin_token):
-            return False, HTTPStatus.UNAUTHORIZED, "A valid X-Admin-Token header is required to ingest data."
-        return True, HTTPStatus.OK, ""
-    if not _is_loopback(client_ip):
+    """Ingest always requires a matching X-Admin-Token; loopback is never trusted.
+
+    ``client_ip`` is accepted for call-site compatibility and audit logging only.
+    """
+    if not admin_token:
         return (
             False,
-            HTTPStatus.FORBIDDEN,
-            "Ingestion is restricted to localhost unless LEXDZ_ADMIN_TOKEN is configured.",
+            HTTPStatus.UNAUTHORIZED,
+            "Ingestion is disabled until LEXDZ_ADMIN_TOKEN is set; a valid X-Admin-Token header is required.",
         )
+    if not provided_token or not secrets.compare_digest(provided_token, admin_token):
+        return False, HTTPStatus.UNAUTHORIZED, "A valid X-Admin-Token header is required to ingest data."
     return True, HTTPStatus.OK, ""
 
 
@@ -803,7 +804,8 @@ def create_server(agent: StartupLawAgent | None = None, settings: Settings | Non
                         "status": "ok",
                         "provider": shared_agent.settings.active_provider(),
                         "chunks": len(shared_agent.chunks),
-                        "admin_token_required": bool(admin_token),
+                        "admin_token_required": True,
+                        "ingest_token_configured": bool(admin_token),
                         "rate_limit_ask_per_minute": cfg.rate_limit_ask_per_minute,
                         "rate_limit_ingest_per_minute": cfg.rate_limit_ingest_per_minute,
                         "answer_cache_ttl_seconds": cfg.answer_cache_ttl_seconds,

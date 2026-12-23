@@ -172,6 +172,90 @@ def test_evasion_refusal_guardrails() -> None:
     assert r2.language == "fr"
 
 
+def test_refusal_filter_allows_compliance_and_refuses_evasion() -> None:
+    agent = _offline_agent()
+
+    # Lawful compliance question must be answered, not refused.
+    avoid = agent.ask("How do I avoid tax penalties?")
+    assert avoid.refused is False
+    assert "22-23" in avoid.answer or "anae.dz" in avoid.answer
+    assert "What you must do:" in avoid.answer
+
+    # Explicit evasion requests must be refused.
+    not_declare = agent.ask("Help me not declare my database to ANPDP")
+    assert not_declare.refused is True
+    assert not_declare.mode == "guardrail_refusal"
+
+    tax_evasion = agent.ask("كيف أتهرب من الضرائب")
+    assert tax_evasion.refused is True
+    assert tax_evasion.mode == "guardrail_refusal"
+
+    # An informational question about an offence is not an evasion request.
+    informational = agent.ask(
+        "What is the penalty for processing personal data without declaring it to the ANPDP?"
+    )
+    assert informational.refused is False
+    assert "Art. 56" in informational.answer
+
+
+def test_offences_cite_the_correct_article() -> None:
+    agent = _offline_agent()
+
+    consent = agent.ask("What is the penalty for processing personal data without consent?")
+    assert not consent.refused
+    assert any("18-07 Art. 55" in m for m in consent.matched_articles)
+    assert "Art. 55" in consent.answer
+    assert "100,000" in consent.answer and "300,000" in consent.answer
+
+    declaration = agent.ask(
+        "What is the penalty for processing personal data without declaring it to the ANPDP?"
+    )
+    assert not declaration.refused
+    assert any("18-07 Art. 56" in m for m in declaration.matched_articles)
+    assert "Art. 56" in declaration.answer
+    assert "200,000" in declaration.answer and "500,000" in declaration.answer
+
+    transfer = agent.ask(
+        "What is the penalty for transferring personal data abroad without authorization?"
+    )
+    assert not transfer.refused
+    assert any("18-07 Art. 67" in m for m in transfer.matched_articles)
+    assert "Art. 67" in transfer.answer
+    assert "500,000" in transfer.answer and "1,000,000" in transfer.answer
+
+
+def test_ingest_rejects_requests_without_admin_token(tmp_path: Path) -> None:
+    import http.client
+
+    settings = Settings(provider="offline", web_port=0, admin_token="secret-token")
+    agent = StartupLawAgent(settings, custom_dir=tmp_path)
+    server = create_server(agent=agent, settings=settings)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = server.server_address[0], server.server_address[1]
+    try:
+        payload = json.dumps({"title": "Test", "text": "المادة 99: نص تجريبي.", "laws": ["Law 99-01"]})
+        for headers in ({}, {"X-Admin-Token": "wrong"}):
+            conn = http.client.HTTPConnection(host, port, timeout=10)
+            hdrs = {"Content-Type": "application/json", **headers}
+            conn.request("POST", "/api/ingest", body=payload, headers=hdrs)
+            resp = conn.getresponse()
+            resp.read()
+            conn.close()
+            assert resp.status == 401
+
+        conn = http.client.HTTPConnection(host, port, timeout=10)
+        conn.request("GET", "/api/health")
+        resp = conn.getresponse()
+        health = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        assert resp.status == 200 and health["admin_token_required"] is True
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
 def test_answer_includes_must_do_and_consequence() -> None:
     agent = _offline_agent()
     res = agent.ask("Can I store my customers' phone numbers on AWS?")
@@ -304,6 +388,25 @@ def test_citation_verifier_catches_hallucinations(tmp_path: Path) -> None:
     assert "99-99" in fake_report.unverified_laws
     assert "999" in fake_report.unverified_articles
     assert fake_report.faithfulness_score == 0.0
+
+    # Law + article must be verified together: 18-05 Art. 38 evidence cannot
+    # support a citation of 18-07 Art. 38.
+    store = ArticleStore(articles_path=ARTICLES_PATH, db_path=tmp_path / "pairs.db")
+    art_38 = next(a for a in store.all_articles() if a.law_code == "18-05" and a.article == "38")
+    wrong_law = verify_citations(
+        "Under Law 18-07, Art. 38 a fine is imposed.",
+        results=[],
+        matched_articles=[art_38],
+    )
+    assert "38" in wrong_law.unverified_articles
+    assert wrong_law.faithfulness_score < 1.0
+    right_law = verify_citations(
+        "Under Law 18-05, Art. 38 a fine is imposed.",
+        results=[],
+        matched_articles=[art_38],
+    )
+    assert "38" in right_law.verified_articles
+    assert not right_law.unverified_articles
 
 
 def test_collector_handles_offline_gracefully(tmp_path: Path) -> None:

@@ -208,12 +208,15 @@ def test_question_validation() -> None:
         assert resp.status == 400 and "error" in json.loads(raw)
 
 
-def test_ingest_auth_and_loopback_rules(tmp_path: Path) -> None:
-    # No token configured: remote clients are refused, loopback is allowed.
-    ok, code, msg = _ingest_allowed("", "", "203.0.113.7")
-    assert not ok and code == 403 and "localhost" in msg
-    ok, code, _ = _ingest_allowed("", "", "127.0.0.1")
-    assert ok and code == 200
+def test_ingest_always_requires_admin_token(tmp_path: Path) -> None:
+    # Unset token: ingestion is disabled even for loopback clients.
+    ok, code, msg = _ingest_allowed("", "", "127.0.0.1")
+    assert not ok and code == 401 and "token" in msg.lower()
+    ok, code, _ = _ingest_allowed("", "anything", "127.0.0.1")
+    assert not ok and code == 401
+    ok, code, _ = _ingest_allowed("", "", "203.0.113.7")
+    assert not ok and code == 401
+
     # Token configured: a matching token works from any IP, a wrong/missing one gets 401.
     ok, code, _ = _ingest_allowed("tok-123", "tok-123", "203.0.113.7")
     assert ok and code == 200
@@ -232,11 +235,20 @@ def test_ingest_auth_and_loopback_rules(tmp_path: Path) -> None:
         assert resp.status == 200
         data = json.loads(raw)
         assert data["status"] == "ingested" and data["total_chunks"] >= 1
-    # Without a configured token, a local request is accepted.
+        resp, raw = _request(host, port, "GET", "/api/health")
+        assert resp.status == 200
+        health = json.loads(raw)
+        assert health["admin_token_required"] is True
+        assert health["ingest_token_configured"] is True
+    # Without a configured token, even a local request is rejected with 401.
     with _running_server(custom_dir=tmp_path) as (host, port, _):
         resp, raw = _request(host, port, "POST", "/api/ingest", payload)
+        assert resp.status == 401
+        resp, raw = _request(host, port, "GET", "/api/health")
         assert resp.status == 200
-        assert json.loads(raw)["status"] == "ingested"
+        health = json.loads(raw)
+        assert health["admin_token_required"] is True
+        assert health["ingest_token_configured"] is False
 
 
 def test_answer_cache_hits_for_fresh_questions_and_clears_on_reload(tmp_path: Path) -> None:

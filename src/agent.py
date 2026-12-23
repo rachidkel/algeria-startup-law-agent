@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections import OrderedDict
 from dataclasses import dataclass, field, replace
@@ -9,6 +10,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Callable
 
+from .arabic_nlp import expand_article_ids, find_article_mentions, find_law_mentions
 from .article_store import ArticleStore, LegalArticle
 from .config import ARTICLES_PATH, CUSTOM_DIR, DB_PATH, SYSTEM_PROMPT_PATH, Settings
 from .guardrails import (
@@ -20,9 +22,25 @@ from .guardrails import (
 from .ingest import ingest_text
 from .kb_loader import LegalChunk, load_knowledge_base
 from .llm_client import generate_answer
+from .obligations import Duty, select_duties
 from .query_planner import build_query_plan
 from .retriever import LegalRetriever, RetrievalResult
-from .verifier import VerificationReport, verify_citations
+from .verifier import VerificationReport, _nearest_law, _split_sentences, verify_citations
+
+
+_PENALTY_INTENT_RE = re.compile(
+    r"\b(?:penalt(?:y|ies)|fines?|sanctions?|peines?|amendes?)\b|عقوب|غرام",
+    re.IGNORECASE,
+)
+
+
+def _has_penalty_intent(*texts: str) -> bool:
+    return any(_PENALTY_INTENT_RE.search(t or "") for t in texts)
+
+
+def _is_penalty_article(art: LegalArticle) -> bool:
+    title = f"{art.title_en} {art.title_ar}".lower()
+    return "penalty" in title or "fine" in title or "عقوب" in title or "غرام" in title
 
 
 @dataclass(frozen=True)
@@ -132,21 +150,75 @@ class StartupLawAgent:
         seen: set[tuple[str, str]] = set()
         articles: list[LegalArticle] = []
 
+        def add(art: LegalArticle) -> None:
+            key = (art.law_code, art.article)
+            if key not in seen:
+                seen.add(key)
+                articles.append(art)
+
         for q in [query, *sub_queries]:
             for art in self.article_store.lookup_exact(q):
-                key = (art.law_code, art.article)
-                if key not in seen:
-                    seen.add(key)
-                    articles.append(art)
+                add(art)
+
+        if len(sub_queries) >= 2:
+            for q in sub_queries:
+                for art in self.article_store.search_fts(q, limit=2):
+                    add(art)
 
         if len(articles) < 4:
             for art in self.article_store.search_fts(query, limit=4):
-                key = (art.law_code, art.article)
-                if key not in seen:
-                    seen.add(key)
-                    articles.append(art)
+                add(art)
+
+        for q in [query, *sub_queries]:
+            if _has_penalty_intent(q):
+                articles.sort(key=lambda a: 0 if _is_penalty_article(a) else 1)
+                break
 
         return articles[:6]
+
+    def _duty_evidence_articles(self, duties: list[Duty]) -> list[LegalArticle]:
+        """Resolve the articles cited in the selected duty/consequence lines for citation verification.
+
+        The four-line answer includes "What you must do" and "If you don't" lines whose
+        article citations must be checked against real corpus records too. They are kept
+        separate from the displayed `matched_articles` list so the proof drawer stays focused.
+        """
+        all_articles = self.article_store.all_articles()
+        by_law: dict[str, list[LegalArticle]] = {}
+        for art in all_articles:
+            by_law.setdefault(art.law_code, []).append(art)
+
+        wanted: list[tuple[str, str]] = []
+        for duty in duties:
+            text = f"{duty.must.get('en', '')}\n{duty.if_not.get('en', '')}"
+            for segment in _split_sentences(text):
+                laws = find_law_mentions(segment)
+                for a_start, a_end, article_id in find_article_mentions(segment):
+                    law = _nearest_law((a_start, a_end), laws) if laws else duty.law_code
+                    if law is None:
+                        law = duty.law_code
+                    candidate_laws = [law]
+                    # Law 25-11 inserted articles into Law 18-07; a general duty may
+                    # refer to a 18-07 article (e.g. Art. 43) from the 25-11 entry.
+                    if law == "25-11":
+                        candidate_laws.append("18-07")
+                    elif law == "18-07":
+                        candidate_laws.append("25-11")
+                    for candidate_law in candidate_laws:
+                        if any((candidate_law, article_id) not in wanted for _ in [0]):
+                            wanted.append((candidate_law, article_id))
+
+        resolved: list[LegalArticle] = []
+        seen: set[tuple[str, str]] = set()
+        for law, article_id in wanted:
+            target_ids = expand_article_ids([article_id])
+            for art in by_law.get(law, []):
+                if target_ids & expand_article_ids([art.article]):
+                    key = (art.law_code, art.article)
+                    if key not in seen:
+                        seen.add(key)
+                        resolved.append(art)
+        return resolved
 
     def ask(
         self,
@@ -197,8 +269,14 @@ class StartupLawAgent:
                 answer=refusal,
                 language=lang,
                 mode="guardrail_refusal",
-                citations=("Law No. 18-07", "Law No. 25-11", "Law No. 22-23", "Executive Decree No. 20-254"),
-                portals=("https://startup.dz/", "https://espace-rt.anpdp.dz/", "https://anae.dz/"),
+                citations=(
+                    "Law No. 18-07",
+                    "Law No. 25-11",
+                    "Law No. 18-05",
+                    "Executive Decree No. 20-254",
+                    "Law No. 22-23",
+                ),
+                portals=("https://startup.dz/", "https://espace-rt.anpdp.dz/", "https://sidjilcom.cnrc.dz/", "https://anae.dz/"),
                 faithfulness_score=1.0,
                 refused=True,
             )
@@ -214,6 +292,10 @@ class StartupLawAgent:
 
         plan = build_query_plan(planning_query, lang=lang)
         effective_k = max(self.settings.top_k, 8) if plan.is_complex else self.settings.top_k
+        if plan.is_complex and lang in ("ar", "ary-dz"):
+            # Arabic/Darija offline answers can only cite Arabic chunks, so pull a
+            # wider candidate pool to keep every sub-question represented.
+            effective_k = max(effective_k, 16)
         results: list[RetrievalResult] = self.retriever.retrieve_plan(plan, top_k=effective_k)
         matched_articles = self._gather_articles(cleaned, [sq.text for sq in plan.sub_queries])
 
@@ -230,7 +312,13 @@ class StartupLawAgent:
             on_delta=on_delta,
         )
 
-        report: VerificationReport = verify_citations(answer, results, matched_articles)
+        duty_limit = 2 if (plan.is_complex and len(plan.sub_queries) >= 3) else 1
+        duties = select_duties(plan, matched_articles, limit=duty_limit)
+        matched_keys = {(a.law_code, a.article) for a in matched_articles}
+        verification_articles = matched_articles + [
+            a for a in self._duty_evidence_articles(duties) if (a.law_code, a.article) not in matched_keys
+        ]
+        report: VerificationReport = verify_citations(answer, results, verification_articles)
         unverified = tuple([*report.unverified_laws, *(f"Art. {a}" for a in report.unverified_articles)])
         if unverified and mode != "offline":
             answer += (

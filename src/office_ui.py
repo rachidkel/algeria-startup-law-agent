@@ -2373,7 +2373,7 @@ function renderMeta(data) {
   if (data.cached) add('Cached');
   if (data.language) add(LANG_NAMES[String(data.language).toLowerCase()] || String(data.language).toUpperCase());
   const evidenceCount = (data.article_evidence || []).length;
-  if (evidenceCount) add(evidenceCount + ' exact article' + (evidenceCount > 1 ? 's' : ''), 'verified');
+  if (evidenceCount) add(evidenceCount + ' article summar' + (evidenceCount > 1 ? 'ies' : 'y'), 'verified');
   else if (!data.refused) add('Retrieved context only', 'context');
 }
 
@@ -2398,7 +2398,7 @@ function renderProof(data) {
       + link + '</div>';
   }).join('');
   proofBlock.innerHTML = '<details class="proof"><summary>'
-    + (rtl ? 'نص المادة الكامل (' : 'Exact article text (') + evidence.length + ')</summary>'
+    + (rtl ? 'ملخص المادة (' : 'Article summary (') + evidence.length + ')</summary>'
     + '<div class="proof-list">' + items + '</div></details>';
 }
 

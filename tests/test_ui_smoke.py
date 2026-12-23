@@ -72,7 +72,7 @@ def test_office_answer_card_sections_and_proof(browser, offline_url) -> None:
         assert page.locator("#answerCard .section.duty").count() == 1
         assert page.locator("#answerCard .section.risk").count() == 1
         assert page.locator("#answerCard .section.source").count() == 1
-        assert "Exact article text" in page.locator("#proofBlock summary").inner_text()
+        assert "Article summary" in page.locator("#proofBlock summary").inner_text()
         assert page.locator("#proofBlock .proof-item").count() >= 1
         assert page.locator("#answerCard .fallback-note").count() == 0
         assert page.locator("#answerCard").get_attribute("dir") == "ltr"
@@ -97,7 +97,7 @@ def test_office_arabic_answer_is_rtl_and_arabic_proof(browser, offline_url) -> N
         page.press("#input", "Enter")
         page.wait_for_selector("#answerCard.show .section.answer", timeout=15000)
         assert page.locator("#answerCard").get_attribute("dir") == "rtl"
-        assert "نص المادة الكامل" in page.locator("#proofBlock summary").inner_text()
+        assert "ملخص المادة" in page.locator("#proofBlock summary").inner_text()
         text = page.locator("#answerBody").inner_text()
         assert "Law/Decree" not in text and "Check & reserve" not in text
         assert "القانون رقم 22-09" in text
@@ -150,10 +150,10 @@ def test_text_chat_streams_formatted_answer_with_proof(browser, offline_url) -> 
         bot = page.locator(".msg.bot:not(.draft)").last
         assert bot.locator(".msg-body strong").count() == 4
         assert "From your question" in bot.locator(".msg-body").inner_text()
-        assert "Exact article text" in bot.locator(".proof summary").inner_text()
+        assert "Article summary" in bot.locator(".proof summary").inner_text()
         assert bot.locator(".fallback-note").count() == 0
         badge = page.locator("#modeBadge").inner_text()
-        assert "offline" in badge and "exact article" in badge
+        assert "offline" in badge and "article summar" in badge
         assert page.locator("#sendBtn").is_enabled()
         assert not errors, errors
     finally:

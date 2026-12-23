@@ -1,14 +1,15 @@
 """Plain-language duties and consequences per Algerian law for the short answer format.
 
-Penalty wording is deliberately cautious: exact amounts/terms must be verified in the
-official JORADP text. Where the curated knowledge base only reports "potential
-imprisonment", we say exactly that and never invent a duration.
+Penalty amounts and terms below follow the verified official JORADP wording of Law
+18-07 (Arts. 55, 56, 65, 66, 67) and Law 18-05 (Arts. 38–42). Law 25-11 contains no
+separate penalty provisions of its own.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
+from .arabic_nlp import normalize_arabic_and_latin
 from .article_store import LegalArticle
 from .query_planner import QueryPlan
 
@@ -35,33 +36,47 @@ DUTIES: dict[str, Duty] = {
         must={
             "en": (
                 "Get explicit consent (Art. 7), declare the processing to the ANPDP on "
-                "espace-rt.anpdp.dz, secure the data, and get prior ANPDP authorization "
-                "before any transfer abroad or sensitive/high-risk processing."
+                "espace-rt.anpdp.dz before starting (Arts. 12–13), apply appropriate security "
+                "measures (Art. 38), notify breaches without delay (Art. 43), and get prior "
+                "ANPDP authorization before any transfer abroad (Arts. 44–45)."
             ),
             "fr": (
                 "Recueillir le consentement explicite (Art. 7), déclarer le traitement à l'ANPDP "
-                "sur espace-rt.anpdp.dz, sécuriser les données et obtenir une autorisation "
-                "préalable avant tout transfert à l'étranger ou traitement sensible."
+                "sur espace-rt.anpdp.dz avant de commencer (Art. 12-13), appliquer des mesures de "
+                "sécurité appropriées (Art. 38), notifier les violations sans délai (Art. 43) et "
+                "obtenir l'autorisation préalable de l'ANPDP avant tout transfert à l'étranger "
+                "(Art. 44-45)."
             ),
             "ar": (
                 "احصل على موافقة صريحة (المادة 7)، صرّح بالمعالجة لدى ANPDP عبر "
-                "espace-rt.anpdp.dz، أمّن المعطيات، واحصل على ترخيص مسبق قبل أي نقل "
-                "للمعطيات إلى الخارج أو معالجة حساسة."
+                "espace-rt.anpdp.dz قبل البدء (المادتان 12-13)، اتخذ تدابير أمنية ملائمة "
+                "(المادة 38)، أبلغ عن أي خرق فوراً (المادة 43)، واحصل على ترخيص مسبق من "
+                "ANPDP قبل أي نقل إلى الخارج (المادتان 44-45)."
             ),
         },
         if_not={
             "en": (
-                "Administrative sanctions, heavy fines, and criminal penalties that may include "
-                "imprisonment under Art. 67 (exact term: verify Law 18-07 as amended by Law 25-11)."
+                "Fines of 200,000–500,000 DZD for security or retention breaches (Art. 65); "
+                "1–3 years and 100,000–300,000 DZD for failure to notify a breach (Art. 66); "
+                "1–3 years and 100,000–300,000 DZD for processing without consent (Art. 55); "
+                "2–5 years and 200,000–500,000 DZD without declaration/authorization (Art. 56); "
+                "1–5 years and 500,000–1,000,000 DZD for unlawful transfer abroad (Art. 67)."
             ),
             "fr": (
-                "Sanctions administratives, amendes lourdes et sanctions pénales pouvant aller "
-                "jusqu'à l'emprisonnement (Art. 67 ; vérifier le texte exact de la loi 18-07 "
-                "modifiée par la loi 25-11)."
+                "Amende de 200 000 à 500 000 DZD pour manquement aux obligations de sécurité ou "
+                "de conservation (Art. 65) ; 1 à 3 ans et 100 000 à 300 000 DZD pour défaut de "
+                "notification d'une violation (Art. 66) ; 1 à 3 ans et 100 000 à 300 000 DZD pour "
+                "traitement sans consentement (Art. 55) ; 2 à 5 ans et 200 000 à 500 000 DZD sans "
+                "déclaration ou autorisation (Art. 56) ; 1 à 5 ans et 500 000 à 1 000 000 DZD pour "
+                "transfert illicite à l'étranger (Art. 67)."
             ),
             "ar": (
-                "عقوبات إدارية وغرامات ثقيلة وعقوبات جزائية قد تصل إلى الحبس بموجب المادة 67 "
-                "(راجع النص المعدل بالقانون 25-11)."
+                "غرامة من 200,000 إلى 500,000 دج عن الإخلال بواجبات الأمن أو الحفظ (المادة 65)؛ "
+                "الحبس من 1 إلى 3 سنوات وغرامة من 100,000 إلى 300,000 دج عن عدم الإخطار بالخرق "
+                "(المادة 66)؛ الحبس من 1 إلى 3 سنوات وغرامة من 100,000 إلى 300,000 دج عن المعالجة "
+                "دون موافقة (المادة 55)؛ الحبس من 2 إلى 5 سنوات وغرامة من 200,000 إلى 500,000 دج "
+                "دون تصريح أو ترخيص (المادة 56)؛ والحبس من 1 إلى 5 سنوات وغرامة من 500,000 إلى "
+                "1,000,000 دج عن النقل غير القانوني إلى الخارج (المادة 67)."
             ),
         },
     ),
@@ -69,32 +84,44 @@ DUTIES: dict[str, Duty] = {
         law_code="25-11",
         must={
             "en": (
-                "Designate/notify a DPO where required, keep processing records, run DPIAs for "
-                "high-risk processing, and report any breach to the ANPDP within 5 days (Art. 45 bis 8)."
+                "Designate a DPO and notify the ANPDP of their contact details (Arts. 41 bis–41 bis 1), "
+                "and keep paper or electronic processing registers available to the ANPDP on request "
+                "(Arts. 41 bis 2–41 bis 3); the 5-day breach deadline (Art. 45 bis 8) and DPIA apply "
+                "only to Title V bis law-enforcement processing — ordinary startup processing uses "
+                "the immediate breach notice of Art. 43."
             ),
             "fr": (
-                "Désigner/déclarer un DPO si requis, tenir les registres de traitement, réaliser "
-                "les AIPD pour les traitements à risque et notifier toute violation à l'ANPDP "
-                "sous 5 jours (Art. 45 bis 8)."
+                "Désigner un DPO et communiquer ses coordonnées à l'ANPDP (Art. 41 bis et 41 bis 1), "
+                "tenir des registres de traitement papier ou électroniques mis à disposition de "
+                "l'ANPDP sur demande (Art. 41 bis 2 et 41 bis 3) ; le délai de notification de "
+                "5 jours (Art. 45 bis 8) et l'AIPD ne s'appliquent qu'aux traitements du Titre V bis "
+                "réservés aux autorités répressives, les traitements ordinaires des startups relevant "
+                "de la notification immédiate de l'Art. 43 de la loi 18-07."
             ),
             "ar": (
-                "عيّن/صرّح بمندوب حماية المعطيات عند الاقتضاء، احتفظ بسجلات المعالجة، أجرِ "
-                "تقييم الأثر للمعالجة عالية المخاطر، وأبلغ ANPDP بأي خرق خلال 5 أيام "
-                "(المادة 45 مكرر 8)."
+                "عيّن مندوباً لحماية المعطيات وأبلغ ANPDP بمعلومات الاتصال به (المادتان 41 مكرر "
+                "و41 مكرر 1)، وامسك سجلات المعالجة ورقياً أو إلكترونياً وضَعها تحت تصرف ANPDP عند "
+                "الطلب (المادتان 41 مكرر 2 و41 مكرر 3)؛ أما أجل الإخطار بالخرق خلال 5 أيام "
+                "(المادة 45 مكرر 8) وتقييم الأثر فيقتصران على معالجة العنوان الخامس مكرر الخاصة "
+                "بالجهات المكلفة بإنفاذ القانون، بينما تخضع معالجة الشركات الناشئة العادية "
+                "للإخطار الفوري وفق المادة 43 من القانون 18-07."
             ),
         },
         if_not={
             "en": (
-                "ANPDP sanctions and criminal penalties for late/absent breach notification or "
-                "missing DPO/records (verify the exact sanction in Law 25-11)."
+                "Law 25-11 creates no separate penalty of its own: breaches are sanctioned under "
+                "Law 18-07 as amended (e.g., failure to notify a breach under Art. 43: Art. 66 — "
+                "1–3 years and 100,000–300,000 DZD or either of those penalties)."
             ),
             "fr": (
-                "Sanctions ANPDP et sanctions pénales en cas de notification tardive/absente "
-                "d'une violation ou d'absence de DPO/registres (vérifier la loi 25-11)."
+                "La loi 25-11 ne prévoit pas de peine propre : les manquements sont sanctionnés "
+                "sous la loi 18-07 modifiée (ex. défaut de notification d'une violation au titre "
+                "de l'Art. 43 : Art. 66 — 1 à 3 ans et 100 000 à 300 000 DZD ou l'une de ces peines)."
             ),
             "ar": (
-                "عقوبات ANPDP وعقوبات جزائية عند التأخر أو الامتناع عن تبليغ الخرق أو غياب "
-                "المندوب/السجلات (راجع القانون 25-11)."
+                "القانون 25-11 لا ينص على عقوبة جزائية مستقلة: تُطبَّق عقوبات القانون 18-07 "
+                "المعدّل (مثل عدم الإخطار بالخرق وفق المادة 43: المادة 66 — الحبس من 1 إلى 3 "
+                "سنوات وغرامة من 100,000 إلى 300,000 دج أو إحدى هاتين العقوبتين)."
             ),
         },
     ),
@@ -102,31 +129,51 @@ DUTIES: dict[str, Duty] = {
         law_code="18-05",
         must={
             "en": (
-                "Register with the CNRC, host the site physically in Algeria, use a .com.dz/.dz "
-                "domain, and file the domain with the CNRC before selling online (Art. 8-9)."
+                "Register in the commercial or crafts register (CNRC), host the website/page in "
+                "Algeria with a .com.dz domain, include tools to authenticate your identity, "
+                "deposit the domain with the CNRC (Arts. 8–9), and publish the mandatory offer "
+                "disclosures and e-contract steps (Arts. 10–12)."
             ),
             "fr": (
-                "S'immatriculer au CNRC, héberger le site physiquement en Algérie, utiliser un "
-                "domaine .com.dz/.dz et déposer le domaine au CNRC avant toute vente en ligne "
-                "(Art. 8-9)."
+                "S'immatriculer au registre du commerce ou de l'artisanat (CNRC), héberger le "
+                "site/la page en Algérie avec un domaine .com.dz, afficher des outils permettant "
+                "de vérifier votre identité, déposer le domaine auprès du CNRC (Art. 8-9) et "
+                "publier les mentions obligatoires de l'offre et les étapes du contrat "
+                "électronique (Art. 10-12)."
             ),
             "ar": (
-                "سجّل في CNRC، استضف الموقع فعلياً داخل الجزائر، استعمل نطاق .com.dz/.dz، "
-                "وأودع النطاق لدى CNRC قبل البيع عبر الإنترنت (المادتان 8-9)."
+                "سجّل في السجل التجاري أو سجل الحرف (CNRC)، استضف الموقع أو الصفحة فعلياً في "
+                "الجزائر بنطاق .com.dz، ضع أدوات تسمح بالتحقق من هويتك، أودع النطاق لدى CNRC "
+                "(المادتان 8-9)، وانشر البيانات الإجبارية للعرض ومراحل العقد الإلكتروني "
+                "(المواد 10-12)."
             ),
         },
         if_not={
             "en": (
-                "Fines of 500,000–2,000,000 DZD, court-ordered site shutdown, removal from the "
-                "commercial register, and domain suspension (Art. 38 and 42)."
+                "Unregistered e-commerce leads to systematic suspension of the domain name by "
+                "the domain authority on the Ministry of Commerce's decision until regularised "
+                "(Art. 42); violating Art. 5 on prohibited sensitive products carries a "
+                "500,000–2,000,000 DZD fine, possible court-ordered site shutdown and "
+                "commercial-register deregistration (Art. 38); violating Arts. 11–12 carries a "
+                "50,000–500,000 DZD fine and possible suspension of e-payment access for up to "
+                "6 months (Art. 39)."
             ),
             "fr": (
-                "Amendes de 500 000 à 2 000 000 DZD, fermeture du site ordonnée par le juge, "
-                "radiation du registre de commerce et suspension du domaine (Art. 38 et 42)."
+                "Le commerce électronique non immatriculé entraîne la suspension systématique du "
+                "nom de domaine par l'autorité des domaines, sur décision du ministère du Commerce, "
+                "jusqu'à régularisation (Art. 42) ; la violation de l'Art. 5 (produits sensibles "
+                "interdits) est punie de 500 000 à 2 000 000 DZD, avec fermeture possible du site "
+                "et radiation du registre du commerce (Art. 38) ; la violation des Art. 11-12 est "
+                "punie de 50 000 à 500 000 DZD, avec suspension possible de l'accès au paiement "
+                "électronique pour 6 mois au plus (Art. 39)."
             ),
             "ar": (
-                "غرامات من 500,000 إلى 2,000,000 دج، غلق الموقع قضائياً، الشطب من السجل "
-                "التجاري، وتعليق النطاق (المادتان 38 و42)."
+                "المتجر الإلكتروني غير المسجل يؤدي إلى تعليق تسجيل النطاق بشكل منهجي بقرار من "
+                "وزارة التجارة إلى غاية تسوية الوضعية (المادة 42)؛ ومخالفة المادة 5 بشأن المواد "
+                "الحساسة الممنوعة تُعاقب بغرامة من 500,000 إلى 2,000,000 دج مع احتمال الغلق "
+                "القضائي للموقع والشطب من السجل التجاري (المادة 38)؛ ومخالفة المادتين 11 و12 "
+                "تُعاقب بغرامة من 50,000 إلى 500,000 دج مع احتمال تعليق الولوج إلى الدفع "
+                "الإلكتروني لمدة لا تتجاوز 6 أشهر (المادة 39)."
             ),
         },
     ),
@@ -317,8 +364,87 @@ DUTIES: dict[str, Duty] = {
     ),
 }
 
+# Tailored "If you don't" consequences for Law 18-07, picked from the user's question.
+_IF_NOT_18_07: dict[str, dict[str, str]] = {
+    "transfer": {
+        "en": (
+            "Imprisonment of 1–5 years and a fine of 500,000–1,000,000 DZD for transferring "
+            "personal data abroad without ANPDP authorization and a sufficient level of "
+            "protection (Art. 67, violating Art. 44)."
+        ),
+        "fr": (
+            "Emprisonnement de 1 à 5 ans et amende de 500 000 à 1 000 000 DZD en cas de "
+            "transfert de données personnelles à l'étranger sans l'autorisation de l'ANPDP et "
+            "un niveau de protection suffisant (Art. 67, en violation de l'Art. 44)."
+        ),
+        "ar": (
+            "الحبس من سنة (1) إلى خمس (5) سنوات وغرامة من 500,000 إلى 1,000,000 دج عن نقل "
+            "المعطيات الشخصية إلى الخارج دون ترخيص من ANPDP ومستوى حماية كافٍ (المادة 67، "
+            "خرقاً للمادة 44)."
+        ),
+    },
+    "consent": {
+        "en": (
+            "Imprisonment of 1–3 years and a fine of 100,000–300,000 DZD for processing personal "
+            "data without explicit consent (Art. 55, violating Art. 7); the same penalties apply "
+            "to processing despite objection for commercial prospecting or legitimate grounds."
+        ),
+        "fr": (
+            "Emprisonnement de 1 à 3 ans et amende de 100 000 à 300 000 DZD en cas de traitement "
+            "de données personnelles sans consentement explicite (Art. 55, en violation de "
+            "l'Art. 7) ; mêmes peines en cas de traitement malgré opposition pour prospection "
+            "commerciale ou motifs légitimes."
+        ),
+        "ar": (
+            "الحبس من سنة (1) إلى ثلاث (3) سنوات وغرامة من 100,000 إلى 300,000 دج عن معالجة "
+            "المعطيات الشخصية دون موافقة صريحة (المادة 55، خرقاً للمادة 7)، ونفس العقوبة عند "
+            "المعالجة رغم الاعتراض لأغراض الاستهداف التجاري أو لأسباب مشروعة."
+        ),
+    },
+    "declaration": {
+        "en": (
+            "Imprisonment of 2–5 years and a fine of 200,000–500,000 DZD for processing personal "
+            "data without the prior declaration or authorization required by Art. 12 (Art. 56); "
+            "the same penalties apply to false declarations or continuing after withdrawal of "
+            "the receipt/authorization."
+        ),
+        "fr": (
+            "Emprisonnement de 2 à 5 ans et amende de 200 000 à 500 000 DZD en cas de traitement "
+            "de données personnelles sans la déclaration préalable ou l'autorisation exigée par "
+            "l'Art. 12 (Art. 56) ; mêmes peines en cas de déclaration fausse ou de poursuite du "
+            "traitement après retrait du récépissé ou de l'autorisation."
+        ),
+        "ar": (
+            "الحبس من سنتين (2) إلى خمس (5) سنوات وغرامة من 200,000 إلى 500,000 دج عن معالجة "
+            "المعطيات الشخصية دون التصريح المسبق أو الترخيص المنصوص عليه في المادة 12 "
+            "(المادة 56)، ونفس العقوبة عند التصريح الكاذب أو مواصلة المعالجة بعد سحب الوصل "
+            "أو الترخيص."
+        ),
+    },
+}
+
+# Normalized keyword sets used to pick the tailored 18-07 consequence (order matters).
+_TRANSFER_KEYWORDS = (
+    "transfer", "transfert", "abroad", "etranger", "cross-border", "crossborder",
+    "aws", "cloud", "gcp", "azure", "نقل", "خارج", "سحاب", "سحابه",
+)
+_CONSENT_KEYWORDS = ("consent", "consentement", "موافقه", "موافقة", "prospecting", "استهداف")
+_DECLARATION_KEYWORDS = (
+    "declar", "authorization", "autorisation", "تصريح", "ترخيص", "تصرح",
+)
+
 # Priority order when several laws apply: data + e-commerce are the most common startup risks.
 _PRIORITY = ("18-07", "18-05", "20-254", "22-09", "22-18", "22-23", "15-20", "25-311", "25-11")
+
+
+def _duty_18_07_variant(query_norm: str) -> str | None:
+    if any(k in query_norm for k in _TRANSFER_KEYWORDS):
+        return "transfer"
+    if any(k in query_norm for k in _CONSENT_KEYWORDS):
+        return "consent"
+    if any(k in query_norm for k in _DECLARATION_KEYWORDS):
+        return "declaration"
+    return None
 
 
 def select_duties(
@@ -331,7 +457,7 @@ def select_duties(
     Domain/keyword routing is preferred over raw FTS article hits, because the FTS
     layer often returns loosely related laws that would add noise to the short answer.
     """
-    query = (plan.original_query or "").lower()
+    query = normalize_arabic_and_latin(plan.original_query or "")
     domains = set(plan.all_domains)
     codes: list[str] = []
 
@@ -340,11 +466,20 @@ def select_duties(
             codes.append(code)
 
     if "data_protection" in domains or any(
-        k in query for k in ("anpdp", "aws", "cloud", "database", "personal data", "donnees", "معطيات", "بيانات", "dpo", "breach")
+        k in query
+        for k in (
+            "anpdp", "aws", "cloud", "database", "personal data", "donnees", "معطيات",
+            "بيانات", "dpo", "breach", "privacy", "vie privee", "consent", "consentement",
+            "declar", "تصريح", "ترخيص", "موافقه", "نقل", "خرق",
+        )
     ):
         add("18-07")
     if "ecommerce_digital" in domains or any(
-        k in query for k in ("ecommerce", "e-commerce", "18-05", ".dz", "online sale", "local hosting", "hosting", "تجاره", "موقع")
+        k in query
+        for k in (
+            "ecommerce", "e-commerce", "18-05", ".dz", "com.dz", "online sale",
+            "local hosting", "hosting", "تجاره", "موقع", "استضافه", "نطاق", "بيع",
+        )
     ):
         add("18-05")
     if "startup_labels" in domains or any(k in query for k in ("label", "scale-up", "startup.dz", "وسم", "ستارتاب", "علامه")):
@@ -359,7 +494,13 @@ def select_duties(
         k in query for k in ("sarl", "eurl", "spa", "societe", "company", "incorporate", "cnrc", "شركه", "تاسيس")
     ):
         add("15-20")
-    if any(k in query for k in ("25-11", "dpo", "data breach", "45 bis")):
+    if any(
+        k in query
+        for k in (
+            "25-11", "dpo", "data breach", "45 bis", "registre", "سجل", "سجلات",
+            "5 jours", "5 days", "5 ايام",
+        )
+    ):
         add("25-11")
 
     if not codes:
@@ -367,7 +508,15 @@ def select_duties(
             add(art.law_code)
 
     codes.sort(key=lambda c: _PRIORITY.index(c) if c in _PRIORITY else len(_PRIORITY))
-    return [DUTIES[c] for c in codes[:limit]]
+    selected: list[Duty] = []
+    for code in codes[:limit]:
+        duty = DUTIES[code]
+        if code == "18-07":
+            variant = _duty_18_07_variant(query)
+            if variant is not None:
+                duty = replace(duty, if_not=_IF_NOT_18_07[variant])
+        selected.append(duty)
+    return selected
 
 
 def duties_for_laws(law_codes: list[str], lang: Lang) -> tuple[str, str]:
