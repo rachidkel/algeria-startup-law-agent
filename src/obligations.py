@@ -1,8 +1,10 @@
 """Plain-language duties and consequences per Algerian law for the short answer format.
 
-Penalty amounts and terms below follow the verified official JORADP wording of Law
-18-07 (Arts. 55, 56, 65, 66, 67) and Law 18-05 (Arts. 38–42). Law 25-11 contains no
-separate penalty provisions of its own.
+Penalty amounts and terms below follow the official JORADP wording of Law 18-07
+(Arts. 55, 56, 65, 66, 67) and Law 18-05 (Arts. 38–42), which were compared with
+the official texts. Law 25-11 contains no separate penalty provisions of its own.
+Art. 43 is kept scoped to its actual addressees: service providers on public
+electronic communications networks open to the public.
 """
 
 from __future__ import annotations
@@ -11,7 +13,7 @@ from dataclasses import dataclass, replace
 
 from .arabic_nlp import normalize_arabic_and_latin
 from .article_store import LegalArticle
-from .query_planner import QueryPlan
+from .query_planner import QueryPlan, is_breach_query
 
 # Language keys used by the agent: en, fr, ar, ary-dz.
 Lang = str
@@ -37,46 +39,50 @@ DUTIES: dict[str, Duty] = {
             "en": (
                 "Get explicit consent (Art. 7), declare the processing to the ANPDP on "
                 "espace-rt.anpdp.dz before starting (Arts. 12–13), apply appropriate security "
-                "measures (Art. 38), notify breaches without delay (Art. 43), and get prior "
-                "ANPDP authorization before any transfer abroad (Arts. 44–45)."
+                "measures (Art. 38), and get prior ANPDP authorization before any transfer abroad "
+                "(Arts. 44–45); the Art. 43 breach notice applies to service providers on public "
+                "electronic communications networks open to the public (Law 25-11 did not widen it)."
             ),
             "fr": (
                 "Recueillir le consentement explicite (Art. 7), déclarer le traitement à l'ANPDP "
                 "sur espace-rt.anpdp.dz avant de commencer (Art. 12-13), appliquer des mesures de "
-                "sécurité appropriées (Art. 38), notifier les violations sans délai (Art. 43) et "
-                "obtenir l'autorisation préalable de l'ANPDP avant tout transfert à l'étranger "
-                "(Art. 44-45)."
+                "sécurité appropriées (Art. 38) et obtenir l'autorisation préalable de l'ANPDP avant "
+                "tout transfert à l'étranger (Art. 44-45) ; la notification de violation de l'Art. 43 "
+                "vise les fournisseurs de services sur les réseaux de communications électroniques "
+                "ouverts au public (la loi 25-11 ne l'a pas élargie)."
             ),
             "ar": (
                 "احصل على موافقة صريحة (المادة 7)، صرّح بالمعالجة لدى ANPDP عبر "
                 "espace-rt.anpdp.dz قبل البدء (المادتان 12-13)، اتخذ تدابير أمنية ملائمة "
-                "(المادة 38)، أبلغ عن أي خرق فوراً (المادة 43)، واحصل على ترخيص مسبق من "
-                "ANPDP قبل أي نقل إلى الخارج (المادتان 44-45)."
+                "(المادة 38)، واحصل على ترخيص مسبق من ANPDP قبل أي نقل إلى الخارج (المادتان 44-45)؛ "
+                "أما الإخطار بالخرق وفق المادة 43 فيخص مقدمي الخدمات على شبكات الاتصالات "
+                "الإلكترونية المفتوحة للجمهور (ولم يوسّع القانون 25-11 نطاقه)."
             ),
         },
         if_not={
             "en": (
                 "Fines of 200,000–500,000 DZD for security or retention breaches (Art. 65); "
-                "1–3 years and 100,000–300,000 DZD for failure to notify a breach (Art. 66); "
+                "1–3 years and 100,000–300,000 DZD for a service provider that fails to notify a "
+                "breach under Art. 43 (Art. 66); "
                 "1–3 years and 100,000–300,000 DZD for processing without consent (Art. 55); "
                 "2–5 years and 200,000–500,000 DZD without declaration/authorization (Art. 56); "
                 "1–5 years and 500,000–1,000,000 DZD for unlawful transfer abroad (Art. 67)."
             ),
             "fr": (
                 "Amende de 200 000 à 500 000 DZD pour manquement aux obligations de sécurité ou "
-                "de conservation (Art. 65) ; 1 à 3 ans et 100 000 à 300 000 DZD pour défaut de "
-                "notification d'une violation (Art. 66) ; 1 à 3 ans et 100 000 à 300 000 DZD pour "
-                "traitement sans consentement (Art. 55) ; 2 à 5 ans et 200 000 à 500 000 DZD sans "
-                "déclaration ou autorisation (Art. 56) ; 1 à 5 ans et 500 000 à 1 000 000 DZD pour "
-                "transfert illicite à l'étranger (Art. 67)."
+                "de conservation (Art. 65) ; 1 à 3 ans et 100 000 à 300 000 DZD pour le fournisseur "
+                "de services qui omet de notifier une violation au titre de l'Art. 43 (Art. 66) ; "
+                "1 à 3 ans et 100 000 à 300 000 DZD pour traitement sans consentement (Art. 55) ; "
+                "2 à 5 ans et 200 000 à 500 000 DZD sans déclaration ou autorisation (Art. 56) ; "
+                "1 à 5 ans et 500 000 à 1 000 000 DZD pour transfert illicite à l'étranger (Art. 67)."
             ),
             "ar": (
                 "غرامة من 200,000 إلى 500,000 دج عن الإخلال بواجبات الأمن أو الحفظ (المادة 65)؛ "
-                "الحبس من 1 إلى 3 سنوات وغرامة من 100,000 إلى 300,000 دج عن عدم الإخطار بالخرق "
-                "(المادة 66)؛ الحبس من 1 إلى 3 سنوات وغرامة من 100,000 إلى 300,000 دج عن المعالجة "
-                "دون موافقة (المادة 55)؛ الحبس من 2 إلى 5 سنوات وغرامة من 200,000 إلى 500,000 دج "
-                "دون تصريح أو ترخيص (المادة 56)؛ والحبس من 1 إلى 5 سنوات وغرامة من 500,000 إلى "
-                "1,000,000 دج عن النقل غير القانوني إلى الخارج (المادة 67)."
+                "الحبس من 1 إلى 3 سنوات وغرامة من 100,000 إلى 300,000 دج عن عدم إخطار مقدم الخدمات "
+                "بالخرق وفق المادة 43 (المادة 66)؛ الحبس من 1 إلى 3 سنوات وغرامة من 100,000 إلى "
+                "300,000 دج عن المعالجة دون موافقة (المادة 55)؛ الحبس من 2 إلى 5 سنوات وغرامة من "
+                "200,000 إلى 500,000 دج دون تصريح أو ترخيص (المادة 56)؛ والحبس من 1 إلى 5 سنوات "
+                "وغرامة من 500,000 إلى 1,000,000 دج عن النقل غير القانوني إلى الخارج (المادة 67)."
             ),
         },
     ),
@@ -87,24 +93,27 @@ DUTIES: dict[str, Duty] = {
                 "Designate a DPO and notify the ANPDP of their contact details (Arts. 41 bis–41 bis 1), "
                 "and keep paper or electronic processing registers available to the ANPDP on request "
                 "(Arts. 41 bis 2–41 bis 3); the 5-day breach deadline (Art. 45 bis 8) and DPIA apply "
-                "only to Title V bis law-enforcement processing — ordinary startup processing uses "
-                "the immediate breach notice of Art. 43."
+                "only to Title V bis law-enforcement processing, while Art. 43 (immediate breach "
+                "notice, addressed to service providers on public electronic communications networks "
+                "open to the public; not widened by Law 25-11) remains unchanged."
             ),
             "fr": (
                 "Désigner un DPO et communiquer ses coordonnées à l'ANPDP (Art. 41 bis et 41 bis 1), "
                 "tenir des registres de traitement papier ou électroniques mis à disposition de "
                 "l'ANPDP sur demande (Art. 41 bis 2 et 41 bis 3) ; le délai de notification de "
                 "5 jours (Art. 45 bis 8) et l'AIPD ne s'appliquent qu'aux traitements du Titre V bis "
-                "réservés aux autorités répressives, les traitements ordinaires des startups relevant "
-                "de la notification immédiate de l'Art. 43 de la loi 18-07."
+                "réservés aux autorités répressives, tandis que l'Art. 43 (notification immédiate, "
+                "adressée aux fournisseurs de services sur les réseaux de communications "
+                "électroniques ouverts au public, non élargi par la loi 25-11) reste inchangé."
             ),
             "ar": (
                 "عيّن مندوباً لحماية المعطيات وأبلغ ANPDP بمعلومات الاتصال به (المادتان 41 مكرر "
                 "و41 مكرر 1)، وامسك سجلات المعالجة ورقياً أو إلكترونياً وضَعها تحت تصرف ANPDP عند "
                 "الطلب (المادتان 41 مكرر 2 و41 مكرر 3)؛ أما أجل الإخطار بالخرق خلال 5 أيام "
                 "(المادة 45 مكرر 8) وتقييم الأثر فيقتصران على معالجة العنوان الخامس مكرر الخاصة "
-                "بالجهات المكلفة بإنفاذ القانون، بينما تخضع معالجة الشركات الناشئة العادية "
-                "للإخطار الفوري وفق المادة 43 من القانون 18-07."
+                "بالجهات المكلفة بإنفاذ القانون، بينما تبقى المادة 43 (الإخطار الفوري، الموجه "
+                "لمقدمي الخدمات على شبكات الاتصالات الإلكترونية المفتوحة للجمهور، والذي لم يوسّعه "
+                "القانون 25-11) دون تغيير."
             ),
         },
         if_not={
@@ -421,6 +430,50 @@ _IF_NOT_18_07: dict[str, dict[str, str]] = {
             "أو الترخيص."
         ),
     },
+    "breach": {
+        "en": (
+            "A service provider covered by Art. 43 that fails to notify the ANPDP or the data "
+            "subject faces imprisonment of 1–3 years and a fine of 100,000–300,000 DZD, or one of "
+            "those two penalties only (Art. 66); security failures under Art. 38 carry a fine of "
+            "200,000–500,000 DZD (Art. 65)."
+        ),
+        "fr": (
+            "Le fournisseur de services visé par l'Art. 43 qui n'informe pas l'ANPDP ou la personne "
+            "concernée encourt 1 à 3 ans d'emprisonnement et une amende de 100 000 à 300 000 DZD, ou "
+            "l'une de ces deux peines seulement (Art. 66) ; les manquements à la sécurité (Art. 38) "
+            "sont passibles d'une amende de 200 000 à 500 000 DZD (Art. 65)."
+        ),
+        "ar": (
+            "مقدم الخدمات المشمول بالمادة 43 الذي لا يُخطر ANPDP أو الشخص المعني يعاقب بالحبس من "
+            "1 إلى 3 سنوات وغرامة من 100,000 إلى 300,000 دج أو بإحدى هاتين العقوبتين (المادة 66)؛ "
+            "والإخلال بواجب الأمن (المادة 38) يعاقب بغرامة من 200,000 إلى 500,000 دج (المادة 65)."
+        ),
+    },
+}
+
+# Breach-specific "What you must do" text for Law 18-07. Art. 43 is kept scoped to
+# the service providers it actually addresses; Law 25-11 did not widen it.
+_MUST_18_07_BREACH: dict[str, str] = {
+    "en": (
+        "Alert the ANPDP without delay and notify the data subject when the breach may affect "
+        "their private life (unless the ANPDP finds appropriate protection measures were taken), "
+        "keep an up-to-date breach inventory (Art. 43 — addressed to service providers on public "
+        "electronic communications networks open to the public; Law 25-11 did not widen it), and "
+        "secure the data (Art. 38)."
+    ),
+    "fr": (
+        "Avertir l'ANPDP sans délai et informer la personne concernée lorsque la violation peut "
+        "porter atteinte à sa vie privée (sauf mesures de protection appropriées constatées par "
+        "l'ANPDP), tenir à jour un inventaire des violations (Art. 43 — adressé aux fournisseurs "
+        "de services sur les réseaux de communications électroniques ouverts au public ; non "
+        "élargi par la loi 25-11) et sécuriser les données (Art. 38)."
+    ),
+    "ar": (
+        "أبلغ ANPDP فوراً وأعلم الشخص المعني عندما قد يمس الخرق حياته الخاصة (ما لم تثبت السلطة "
+        "اتخاذ تدابير حماية ملائمة)، وامسك جرداً محيَّناً بالخرق (المادة 43 — موجهة لمقدمي "
+        "الخدمات على شبكات الاتصالات الإلكترونية المفتوحة للجمهور، ولم يوسّع القانون 25-11 "
+        "نطاقها)، وأمّن المعطيات (المادة 38)."
+    ),
 }
 
 # Normalized keyword sets used to pick the tailored 18-07 consequence (order matters).
@@ -438,6 +491,8 @@ _PRIORITY = ("18-07", "18-05", "20-254", "22-09", "22-18", "22-23", "15-20", "25
 
 
 def _duty_18_07_variant(query_norm: str) -> str | None:
+    if is_breach_query(query_norm):
+        return "breach"
     if any(k in query_norm for k in _TRANSFER_KEYWORDS):
         return "transfer"
     if any(k in query_norm for k in _CONSENT_KEYWORDS):
@@ -513,7 +568,9 @@ def select_duties(
         duty = DUTIES[code]
         if code == "18-07":
             variant = _duty_18_07_variant(query)
-            if variant is not None:
+            if variant == "breach":
+                duty = replace(duty, must=_MUST_18_07_BREACH, if_not=_IF_NOT_18_07["breach"])
+            elif variant is not None:
                 duty = replace(duty, if_not=_IF_NOT_18_07[variant])
         selected.append(duty)
     return selected

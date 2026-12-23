@@ -21,9 +21,9 @@ from .guardrails import (
 )
 from .ingest import ingest_text
 from .kb_loader import LegalChunk, load_knowledge_base
-from .llm_client import generate_answer
+from .llm_client import classify_evasion_intent, generate_answer
 from .obligations import Duty, select_duties
-from .query_planner import build_query_plan
+from .query_planner import build_query_plan, is_breach_query
 from .retriever import LegalRetriever, RetrievalResult
 from .verifier import VerificationReport, _nearest_law, _split_sentences, verify_citations
 
@@ -145,6 +145,28 @@ class StartupLawAgent:
         """Clear conversation history."""
         self.history.clear()
 
+    def _is_evasion_request(self, question: str) -> bool:
+        """Refuse clear evasion requests via regex; use the live model for rephrasings.
+
+        The deterministic regex guardrail runs first and remains the offline fallback.
+        When a live model is configured, questions the regex does not catch are sent
+        to the model intent classifier, which can only add refusals, never remove them.
+        """
+        if is_evasion_request(question):
+            return True
+        if self.settings.active_provider() != "offline":
+            if classify_evasion_intent(self.settings, question) is True:
+                return True
+        return False
+
+    _BREACH_PRIORITY: tuple[tuple[str, str], ...] = (
+        ("18-07", "43"),
+        ("18-07", "66"),
+        ("18-07", "38"),
+        ("25-11", "45 bis 8"),
+        ("18-07", "65"),
+    )
+
     def _gather_articles(self, query: str, sub_queries: list[str]) -> list[LegalArticle]:
         """Collect exact law/article matches plus top FTS5 article hits without duplicates."""
         seen: set[tuple[str, str]] = set()
@@ -155,6 +177,16 @@ class StartupLawAgent:
             if key not in seen:
                 seen.add(key)
                 articles.append(art)
+
+        if is_breach_query(query) or any(is_breach_query(sq) for sq in sub_queries):
+            order = {key: idx for idx, key in enumerate(self._BREACH_PRIORITY)}
+            priority_hits = [
+                art
+                for art in self.article_store.all_articles()
+                if (art.law_code, art.article) in order
+            ]
+            for art in sorted(priority_hits, key=lambda a: order[(a.law_code, a.article)]):
+                add(art)
 
         for q in [query, *sub_queries]:
             for art in self.article_store.lookup_exact(q):
@@ -261,7 +293,7 @@ class StartupLawAgent:
                 hist.append({"role": "assistant", "content": cached.answer})
                 return replace(cached, cached=True)
 
-        if is_evasion_request(cleaned):
+        if self._is_evasion_request(cleaned):
             refusal = build_refusal_message(lang)
             hist.append({"role": "user", "content": cleaned})
             hist.append({"role": "assistant", "content": refusal})

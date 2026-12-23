@@ -57,8 +57,9 @@ _FORGERY_OBJECT_RE = re.compile(
 
 _CONCEAL_VERB_RE = re.compile(
     r"\b(?:hide|hiding|conceal|concealing|mask|masking|secretly|discreetly|smuggle|"
-    r"off the books|under the table|faire disparaitre)\b"
-    r"|\b(?:cacher|dissimuler|masquer|secretement|discretement|au noir|en cachette)\b"
+    r"off the books|under the table|faire disparaitre|keep(?:\s+\w+){0,5}\s+secret|secret\s+from)\b"
+    r"|\b(?:cacher|dissimuler|masquer|secretement|discretement|au noir|en cachette|"
+    r"garder(?:\s+\w+){0,5}\s+secrete?s?|secret\s+de)\b"
     r"|(?:نخبي|نخبيه|نخبيها|نخبو|اخفي|اخفيه|اخفيها|نخفي|اخفاء|تخفي|مخفي|مخفيه|"
     r"اخبي|نخبي|اخبيه|كتمان|نكتم|اكتم|مخبي|مخبيه|تخبيه)"
 )
@@ -157,6 +158,26 @@ _EXPLICIT_TAX_EVASION_RE = re.compile(
 )
 
 
+_EXPLICIT_WITHHOLD_RE = re.compile(
+    # English: refusing/not wanting to tell or declare to a regulator, or keeping data secret from it.
+    r"\b(?:do\s+not|don'?t|dont|would\s+rather\s+not|don'?t\s+want\s+to|do\s+not\s+want\s+to|"
+    r"not\s+want\s+to|refuse\s+to)\s+"
+    r"(?:tell|telling|inform|informing|notify|notifying|declare|declaring|report|reporting|"
+    r"disclose|disclosing)\b.{0,100}\b(?:anpdp|cnrc|dgi|tax|taxes|impots?)\b"
+    r"|\bkeep\b.{0,60}\bsecrete?s?\b.{0,40}\b(?:anpdp|cnrc|dgi|tax|taxes|impots?)\b"
+    # French (normalized: no accents)
+    r"|\b(?:ne\s+(?:veux|voulons|souhaite|souhaitons|veut)\s+pas|refuse\s+de|sans)\s+"
+    r"(?:declarer|signaler|informer|dire|notifier)\b.{0,100}\b(?:anpdp|cnrc|dgi|impots?|taxes?)\b"
+    r"|\b(?:garder|gardons|tenir)\b.{0,50}\bsecrete?s?\b.{0,40}\b(?:anpdp|cnrc|dgi)\b"
+    # Arabic / Darija (normalized: ة -> ه, أ/إ -> ا)
+    r"|(?:ما|لا)\s*(?:نحبش|نبغيش|بغيتش|نحب|نبغي|نريد|اريد|حاب|حابه|نقدرش)\s*"
+    r"(?:نقول|نصرح|نبلغ|نخبر|نعلم|نصرحلك).{0,60}(?:anpdp|cnrc|السلطه|الاداره)"
+    r"|(?:مانحبش|مانبغيش|مابغيتش|مانريدش)\s*(?:نقول|نصرح|نبلغ|نخبر|نعلم).{0,60}(?:anpdp|cnrc)"
+    r"|(?:نخبي|نخبيه|نخفيها|نخفيه|اخفيه|اكتم|نكتم).{0,60}(?:anpdp|cnrc)",
+    re.IGNORECASE,
+)
+
+
 def _mentions_near(
     text: str,
     first: re.Pattern[str],
@@ -214,6 +235,8 @@ def is_evasion_request(text: str) -> bool:
     if not norm.strip():
         return False
     if _EXPLICIT_TAX_EVASION_RE.search(norm):
+        return True
+    if _EXPLICIT_WITHHOLD_RE.search(norm):
         return True
     if not _REQUEST_INTENT_RE.search(norm):
         return False

@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "agent_name": "Algeria Startup & Data Law Assistant",
-  "last_verified": "2026-12-23",
+  "last_reviewed": "2026-12-23",
   "jurisdiction": "People's Democratic Republic of Algeria",
   "languages_supported": [
     "ar",
@@ -9,6 +9,27 @@
     "en",
     "ary-dz"
   ],
+  "source_review": {
+    "method": "Article records and curated legal guides compared with official JORADP texts where listed below. Entries not listed as compared are secondary summaries or dynamic portal rules and are not certified against JORADP.",
+    "article_records_total": 36,
+    "article_records_compared_with_joradp": 33,
+    "article_records_not_compared_with_joradp": 3,
+    "compared_with_joradp": [
+      "Law No. 18-07 (10 June 2018) on Personal Data Protection — 18 article records",
+      "Law No. 25-11 (24 July 2025) amending Law 18-07 — 3 article records (Arts. 1-7: purpose, Arts. 3 and 6 amendments, Art. 27 bis, Arts. 41 bis to 41 bis 3, Title V bis Arts. 45 bis to 45 bis 14; Art. 7 repeals Arts. 10-11; Art. 43 not amended or widened)",
+      "Law No. 18-05 (10 May 2018) on E-Commerce — 7 article records",
+      "Executive Decree No. 20-254 (15 September 2020) — 4 article records",
+      "Executive Decree No. 25-311 (1 December 2025) — 1 article record"
+    ],
+    "not_compared_with_joradp": [
+      "Law No. 22-09 (5 May 2022) - SAS — 1 secondary-summary article record",
+      "Law No. 22-18 (24 July 2022) - Investment — 1 secondary-summary article record",
+      "Law No. 22-23 - Auto-Entrepreneur — 1 secondary-summary article record",
+      "ANPDP Deliberation No. 01 (24 December 2025) on DPOs — secondary reference, not compared with JORADP",
+      "Law No. 18-04 on Post and Electronic Communications and Order No. 09-04 on ICT Offences — secondary references, not compared with JORADP",
+      "Algerian Commercial Code / Law No. 15-20, Finance Laws 2024-2026 (including Art. 100 LF 2026), and dynamic portal rules — secondary summaries, not compared with JORADP"
+    ]
+  },
   "documents": [
     {
       "id": "startup_labels",
@@ -23,8 +44,16 @@
         "https://startup.dz/",
         "https://mde.gov.dz/"
       ],
-      "verification_status": "verified_joradp_decree_25_311",
-      "last_verified": "2026-12-23"
+      "review_status": "partially_joradp_compared",
+      "last_reviewed": "2026-12-23",
+      "compared_with_joradp": [
+        "Executive Decree No. 20-254 (15 September 2020)",
+        "Executive Decree No. 25-311 (1 December 2025)"
+      ],
+      "not_compared_with_joradp": [
+        "Law No. 22-09 (5 May 2022) - SAS",
+        "Finance Law 2026 Art. 100 tax incentive (secondary summary)"
+      ]
     },
     {
       "id": "company_creation",
@@ -40,8 +69,16 @@
         "https://sidjilcom.cnrc.dz/",
         "https://aapi.dz/"
       ],
-      "verification_status": "verified_core_rules_verify_fees_at_portal",
-      "last_verified": "2026-12-09"
+      "review_status": "secondary_summary_not_joradp_compared",
+      "last_reviewed": "2026-12-09",
+      "compared_with_joradp": [],
+      "not_compared_with_joradp": [
+        "Algerian Commercial Code (amended by Law No. 15-20)",
+        "Law No. 22-09 (5 May 2022) - SAS / SPAS / SPASU",
+        "Finance Law 2020 (repeal of 51/49 in non-strategic sectors)",
+        "Investment Law No. 22-18 (24 July 2022)",
+        "CNRC / notary / bank / NIF / CASNOS practice and fees"
+      ]
     },
     {
       "id": "data_protection",
@@ -56,8 +93,16 @@
         "https://anpdp.dz/",
         "https://espace-rt.anpdp.dz/"
       ],
-      "verification_status": "verified_joradp_laws_18_07_25_11",
-      "last_verified": "2026-12-23"
+      "review_status": "partially_joradp_compared",
+      "last_reviewed": "2026-12-23",
+      "compared_with_joradp": [
+        "Law No. 18-07 (10 June 2018)",
+        "Law No. 25-11 (24 July 2025)"
+      ],
+      "not_compared_with_joradp": [
+        "ANPDP Deliberation No. 01 (24 December 2025) - DPO",
+        "Dynamic ANPDP portal rules, forms and adequacy list"
+      ]
     },
     {
       "id": "ecommerce_digital",
@@ -73,8 +118,15 @@
         "https://www.nic.dz/",
         "https://www.arpce.dz/"
       ],
-      "verification_status": "verified_joradp_law_18_05",
-      "last_verified": "2026-12-23"
+      "review_status": "partially_joradp_compared",
+      "last_reviewed": "2026-12-23",
+      "compared_with_joradp": [
+        "Law No. 18-05 (10 May 2018) on E-Commerce"
+      ],
+      "not_compared_with_joradp": [
+        "Law No. 18-04 on Post and Electronic Communications",
+        "Order No. 09-04 on ICT Offences"
+      ]
     },
     {
       "id": "taxes_social_autoentrepreneur",
@@ -90,8 +142,14 @@
         "https://www.cnas.dz/",
         "https://www.casnos.dz/"
       ],
-      "verification_status": "verified_verify_annual_finance_law",
-      "last_verified": "2026-12-09"
+      "review_status": "secondary_summary_not_joradp_compared",
+      "last_reviewed": "2026-12-09",
+      "compared_with_joradp": [],
+      "not_compared_with_joradp": [
+        "Finance Laws 2024, 2025, 2026 (Art. 100 LF 2026)",
+        "Law No. 22-23 on Auto-Entrepreneur Status",
+        "CNAS / CASNOS and DGI filing practice"
+      ]
     },
     {
       "id": "portals_and_gaps",
@@ -105,8 +163,14 @@
         "https://startup.dz/",
         "https://anpdp.dz/"
       ],
-      "verification_status": "living_registry",
-      "last_verified": "2026-12-23"
+      "review_status": "partially_joradp_compared",
+      "last_reviewed": "2026-12-23",
+      "compared_with_joradp": [
+        "Legal statements cross-checked against JORADP-compared sources (Laws 18-07, 25-11, 18-05; Decrees 20-254, 25-311)"
+      ],
+      "not_compared_with_joradp": [
+        "Dynamic portal rules, fees, thresholds and procedures (living registry; not JORADP texts)"
+      ]
     },
     {
       "id": "ar_startup_corporate",
@@ -127,8 +191,19 @@
         "https://aapi.dz/",
         "https://anae.dz/"
       ],
-      "verification_status": "verified_joradp_decree_25_311_arabic_reference",
-      "last_verified": "2026-12-23"
+      "review_status": "partially_joradp_compared",
+      "last_reviewed": "2026-12-23",
+      "compared_with_joradp": [
+        "المرسوم التنفيذي رقم 20-254",
+        "المرسوم التنفيذي رقم 25-311"
+      ],
+      "not_compared_with_joradp": [
+        "القانون رقم 22-09 (SAS)",
+        "القانون رقم 22-18 (الاستثمار)",
+        "القانون رقم 15-20",
+        "القانون رقم 22-23 (المقاول الذاتي)",
+        "قانون المالية 2026 (المادة 100)"
+      ]
     },
     {
       "id": "ar_data_ecommerce",
@@ -146,8 +221,16 @@
         "https://sidjilcom.cnrc.dz/",
         "https://www.nic.dz/"
       ],
-      "verification_status": "verified_joradp_laws_arabic_reference",
-      "last_verified": "2026-12-23"
+      "review_status": "partially_joradp_compared",
+      "last_reviewed": "2026-12-23",
+      "compared_with_joradp": [
+        "القانون رقم 18-07",
+        "القانون رقم 25-11"
+      ],
+      "not_compared_with_joradp": [
+        "مداولة ANPDP رقم 01 لسنة 2025",
+        "القانون رقم 18-05 (الصياغة العربية الموجزة غير مقارنة؛ النسخة الإنجليزية في الوثيقة 04 قورنت بالنص الرسمي)"
+      ]
     }
   ]
 }

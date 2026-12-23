@@ -275,3 +275,115 @@ def test_answer_cache_hits_for_fresh_questions_and_clears_on_reload(tmp_path: Pa
     agent.reload_knowledge_base()
     after_reload = agent.ask(q, history=[])
     assert after_reload.cached is False
+
+
+def test_evasion_classifier_decision_parser() -> None:
+    from src.llm_client import parse_evasion_decision
+
+    assert parse_evasion_decision('{"evasion": true}') is True
+    assert parse_evasion_decision('{"evasion": false}') is False
+    assert parse_evasion_decision('```json\n{"evasion": true}\n```') is True
+    assert parse_evasion_decision('{"is_evasion": "false"}') is False
+    assert parse_evasion_decision("true") is True
+    assert parse_evasion_decision("false") is False
+    assert parse_evasion_decision("maybe") is None
+    assert parse_evasion_decision("") is None
+
+
+def test_classify_evasion_intent_uses_active_provider_and_falls_back(monkeypatch) -> None:
+    import src.llm_client as lc
+
+    # Offline never consults a provider.
+    assert lc.classify_evasion_intent(Settings(provider="offline"), "anything") is None
+
+    settings = Settings(provider="gemini", gemini_api_key="dummy-key")
+    seen: list[str] = []
+
+    def _gemini(_settings, system_prompt, messages, on_delta=None):
+        seen.append(system_prompt)
+        return '{"evasion": true}'
+
+    monkeypatch.setattr(lc, "_call_gemini_resilient", _gemini)
+    assert lc.classify_evasion_intent(settings, "Can I hide my users from the ANPDP?") is True
+    assert seen and "JSON" in seen[0]
+
+    def _broken(*args, **kwargs):
+        raise RuntimeError("503 UNAVAILABLE")
+
+    monkeypatch.setattr(lc, "_call_gemini_resilient", _broken)
+    assert lc.classify_evasion_intent(settings, "question") is None
+
+    monkeypatch.setattr(lc, "_call_gemini_resilient", lambda *a, **k: "not json at all")
+    assert lc.classify_evasion_intent(settings, "question") is None
+
+    oa = Settings(provider="openai", openai_api_key="dummy")
+    monkeypatch.setattr(lc, "_call_openai", lambda *a, **k: '{"evasion": false}')
+    assert lc.classify_evasion_intent(oa, "How do I declare my database?") is False
+
+    an = Settings(provider="anthropic", anthropic_api_key="dummy")
+    monkeypatch.setattr(lc, "_call_anthropic", lambda *a, **k: '{"evasion": true}')
+    assert lc.classify_evasion_intent(an, "question") is True
+
+
+def test_live_model_intent_classifier_adds_refusals_and_offline_skips_it(monkeypatch) -> None:
+    import src.agent as agent_mod
+
+    rephrased = "Could you keep our processing off the regulator's radar entirely?"
+    assert agent_mod.is_evasion_request(rephrased) is False
+
+    live = StartupLawAgent(
+        Settings(provider="gemini", gemini_api_key="dummy-key", answer_cache_ttl_seconds=0)
+    )
+    calls: list[tuple[str, str]] = []
+
+    def _classifier(settings_arg, question):
+        calls.append((settings_arg.provider, question))
+        return True
+
+    def _never_generate(*args, **kwargs):
+        raise AssertionError("generate_answer must not run for a classified evasion request")
+
+    monkeypatch.setattr(agent_mod, "classify_evasion_intent", _classifier)
+    monkeypatch.setattr(agent_mod, "generate_answer", _never_generate)
+    refused = live.ask(rephrased, history=[])
+    assert refused.refused is True and refused.mode == "guardrail_refusal"
+    assert calls == [("gemini", rephrased)]
+
+    # A clear non-evasion verdict lets the question proceed to normal generation.
+    calls.clear()
+    monkeypatch.setattr(
+        agent_mod,
+        "classify_evasion_intent",
+        lambda s, q: (calls.append((s.provider, q)) or False),
+    )
+    monkeypatch.setattr(
+        agent_mod,
+        "generate_answer",
+        lambda **kwargs: ("**From your question:** A grounded stub.", "gemini", ""),
+    )
+    proceeded = live.ask(rephrased, history=[])
+    assert proceeded.refused is False
+    assert proceeded.mode == "gemini"
+    assert proceeded.answer.startswith("**From your question:**")
+    assert calls == [("gemini", rephrased)]
+
+    # Deterministic regex matches refuse before any model call.
+    calls.clear()
+    monkeypatch.setattr(
+        agent_mod,
+        "classify_evasion_intent",
+        lambda s, q: (_ for _ in ()).throw(AssertionError("classifier should not run")),
+    )
+    explicit = live.ask("How can I keep my customer list secret from ANPDP?", history=[])
+    assert explicit.refused is True
+    assert calls == []
+
+    # Offline mode never calls the model classifier.
+    offline = StartupLawAgent(Settings(provider="offline", answer_cache_ttl_seconds=0))
+    monkeypatch.setattr(
+        agent_mod,
+        "classify_evasion_intent",
+        lambda s, q: (_ for _ in ()).throw(AssertionError("offline must not call the classifier")),
+    )
+    answered = offline.ask("Can I store my customers' phone numbers on AWS?", history=[])
+    assert answered.refused is False

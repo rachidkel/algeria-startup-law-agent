@@ -1,6 +1,6 @@
 # Taxes, Startup Incentives, Auto-Entrepreneur & Social Security
 
-Last verified: 2026-12-09
+Last reviewed: 2026-12-09 (secondary summary of Finance Laws 2024-2026 and Law 22-23; not compared with JORADP texts — verify the current annual Finance Law and social-security portals before filing)
 Primary texts: Algerian Finance Laws (LF 2024, LF 2025, LF 2026 Art. 100), Law No. 22-23 on Auto-Entrepreneur Status.
 Official portals: https://www.mfdgi.gov.dz/ | https://anae.dz/ | https://www.cnas.dz/ | https://www.casnos.dz/
 

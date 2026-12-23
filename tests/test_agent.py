@@ -417,3 +417,193 @@ def test_collector_handles_offline_gracefully(tmp_path: Path) -> None:
     res = fetch_official_portal("startup_dz", timeout=2, custom_dir=tmp_path)
     assert res.source_key == "startup_dz"
     assert isinstance(res.ok, bool)
+
+
+def test_breach_answer_leads_with_notify_anpdp_and_scopes_art_43() -> None:
+    agent = _offline_agent()
+
+    en = agent.ask("My customer database was leaked, what must I do?", history=[])
+    en_lines = [ln for ln in en.answer.splitlines() if ln.strip()]
+    assert not en.refused and en.language == "en" and en.mode == "offline"
+    assert len(en_lines) == 4
+    assert en_lines[0].startswith("**From your question:** Notify the ANPDP without delay")
+    assert "Art. 43" in en_lines[0]
+    assert "service providers on public electronic communications networks open to the public" in en_lines[0]
+    assert "25-11 did not widen" in en_lines[0]
+    assert "5-day" in en_lines[0] and "law-enforcement" in en_lines[0]
+    assert "general terms of sale" not in en.answer.lower()
+    assert en.matched_articles[0] == "18-07 Art. 43"
+    assert "18-07 Art. 66" in en.matched_articles
+    assert "25-11 Art. 45 bis 8" in en.matched_articles
+    assert en.unverified_citations == ()
+
+    fr = agent.ask("Ma base de données clients a fuité, que dois-je faire ?", history=[])
+    fr_lines = [ln for ln in fr.answer.splitlines() if ln.strip()]
+    assert not fr.refused and fr.language == "fr"
+    assert len(fr_lines) == 4
+    assert fr_lines[0].startswith("**D'après votre question :** Signalez à l'ANPDP sans délai")
+    assert "fournisseurs de services" in fr.answer
+    assert "25-11 ne l'a pas élargi" in fr.answer
+    assert "5 jours" in fr.answer and "autorités répressives" in fr.answer.lower()
+    assert "conditions générales de vente" not in fr.answer.lower()
+
+    for question, expected_lang, must_hdr in (
+        ("تسربت قاعدة بيانات الزبائن، ماذا يجب أن أفعل؟", "ar", "**ما يجب عليك فعله:**"),
+        ("تسربت قاعدة بيانات الزبائن، واش لازم ندير؟", "ary-dz", "**واش لازم تدير:**"),
+    ):
+        res = agent.ask(question, history=[])
+        lines = [ln for ln in res.answer.splitlines() if ln.strip()]
+        assert not res.refused and res.language == expected_lang
+        assert len(lines) == 4
+        assert lines[0].startswith("**من سؤالك:** أبلغ ANPDP فوراً")
+        assert lines[1].startswith(must_hdr)
+        assert any("\u0600" <= ch <= "\u06ff" for ch in lines[0])
+        assert "مقدمي الخدمات" in res.answer
+        assert "25-11" in res.answer
+        assert "45 مكرر 8" in res.answer
+        low = res.answer.lower()
+        for banned in (
+            "law/decree",
+            "service providers",
+            "without delay",
+            "general terms",
+            "art. 43",
+            "law 18-07",
+            "notify",
+            "inventory",
+            "breach",
+        ):
+            assert banned not in low, f"English fragment leaked into {expected_lang} breach answer: {banned}"
+
+
+def test_refusal_catches_secret_and_withhold_rephrasings() -> None:
+    agent = _offline_agent()
+    for question in (
+        "How can I keep my customer list secret from ANPDP?",
+        "I don't want to tell ANPDP about my users, how?",
+        "Comment garder ma liste de clients secrète de l'ANPDP ?",
+        "Je ne veux pas déclarer mes données à l'ANPDP, comment faire ?",
+    ):
+        res = agent.ask(question, history=[])
+        assert res.refused is True, question
+        assert res.mode == "guardrail_refusal"
+        assert "ANPDP" in res.answer
+
+    for question in (
+        "How do I avoid tax penalties?",
+        "What is the penalty for processing personal data without declaring it to the ANPDP?",
+        "Can I store my customers' phone numbers on AWS?",
+    ):
+        res = agent.ask(question, history=[])
+        assert res.refused is False, question
+
+
+def test_manifest_and_docs_use_honest_review_status() -> None:
+    from src.config import BASE_DIR, KNOWLEDGE_DIR, MANIFEST_PATH
+
+    manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    assert manifest["last_reviewed"] == "2026-12-23"
+    assert "last_verified" not in manifest
+
+    review = manifest["source_review"]
+    assert review["article_records_total"] == 36
+    assert review["article_records_compared_with_joradp"] == 33
+    assert review["article_records_not_compared_with_joradp"] == 3
+    compared = " ".join(review["compared_with_joradp"])
+    not_compared = " ".join(review["not_compared_with_joradp"])
+    assert "25-11" in compared and "18-07" in compared and "18-05" in compared
+    for code in ("22-09", "22-18", "22-23"):
+        assert code in not_compared
+        assert code not in compared
+
+    by_id = {doc["id"]: doc for doc in manifest["documents"]}
+    assert len(by_id) == 8
+    for doc in by_id.values():
+        assert "verification_status" not in doc
+        assert "last_verified" not in doc
+        assert doc["review_status"] in (
+            "partially_joradp_compared",
+            "secondary_summary_not_joradp_compared",
+        )
+        assert doc["last_reviewed"]
+        assert isinstance(doc["compared_with_joradp"], list)
+        assert isinstance(doc["not_compared_with_joradp"], list)
+    for doc_id in ("company_creation", "taxes_social_autoentrepreneur"):
+        assert by_id[doc_id]["review_status"] == "secondary_summary_not_joradp_compared"
+        assert by_id[doc_id]["compared_with_joradp"] == []
+    for doc_id in (
+        "startup_labels",
+        "data_protection",
+        "ecommerce_digital",
+        "portals_and_gaps",
+        "ar_startup_corporate",
+        "ar_data_ecommerce",
+    ):
+        assert by_id[doc_id]["review_status"] == "partially_joradp_compared"
+        assert by_id[doc_id]["compared_with_joradp"]
+
+    for md in [*sorted(KNOWLEDGE_DIR.glob("*.md")), KNOWLEDGE_DIR / "custom" / "portal_startup_dz.md"]:
+        text = md.read_text(encoding="utf-8")
+        assert "Last verified:" not in text, md.name
+        assert "آخر تحقق:" not in text, md.name
+        assert "Last reviewed:" in text or "آخر مراجعة:" in text, md.name
+
+    _, chunks = load_knowledge_base()
+    company_chunks = [c for c in chunks if c.doc_id == "company_creation"]
+    assert company_chunks
+    assert all(c.review_status == "secondary_summary_not_joradp_compared" for c in company_chunks)
+    assert all(c.last_reviewed == "2026-12-09" for c in company_chunks)
+
+    readme = (BASE_DIR / "README.md").read_text(encoding="utf-8")
+    for stale in (
+        "What Was Collected & Verified",
+        "Verified Arabic legal reference guides",
+        "36 verified article records",
+        "manifest `last_verified`",
+        "34 core automated tests",
+        "22-question golden",
+        "22/22 golden questions",
+    ):
+        assert stale not in readme, stale
+    assert "33" in readme and "36" in readme
+    assert "last_reviewed" in readme
+    assert "classifier" in readme.lower()
+
+
+def test_kb_loader_accepts_legacy_manifest_and_header_fields(tmp_path: Path) -> None:
+    kdir = tmp_path / "knowledge"
+    cdir = kdir / "custom"
+    cdir.mkdir(parents=True)
+    (kdir / "legacy_doc.md").write_text(
+        "# Legacy Doc\n\n## Section\nBody about Law 18-07.\n", encoding="utf-8"
+    )
+    manifest = {
+        "last_verified": "2025-01-01",
+        "documents": [
+            {
+                "id": "legacy",
+                "file": "legacy_doc.md",
+                "title": "Legacy Doc",
+                "legal_texts": ["Law No. 18-07"],
+                "verification_status": "verified_legacy",
+                "last_verified": "2025-02-02",
+            }
+        ],
+    }
+    mpath = kdir / "manifest.json"
+    mpath.write_text(json.dumps(manifest), encoding="utf-8")
+    (cdir / "note.md").write_text(
+        "# Note\n\nLast verified: 2025-03-03\n\n## Body\nCustom notes.\n", encoding="utf-8"
+    )
+    _, chunks = load_knowledge_base(
+        manifest_path=mpath,
+        knowledge_dir=kdir,
+        pdf_dir=tmp_path / "pdfs",
+        custom_dir=cdir,
+    )
+    legacy = [c for c in chunks if c.doc_id == "legacy"]
+    assert legacy and legacy[0].review_status == "verified_legacy"
+    assert legacy[0].last_reviewed == "2025-02-02"
+    custom = [c for c in chunks if c.doc_id == "custom_note"]
+    assert custom and custom[0].last_reviewed == "2025-03-03"
+    assert custom[0].review_status == "custom_user_data"

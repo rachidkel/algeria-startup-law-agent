@@ -1,6 +1,6 @@
 # E-Commerce & Digital Regulations in Algeria (Law 18-05 & Related Texts)
 
-Last verified: 2026-12-23 (against the official JORADP text of Law 18-05)
+Last reviewed: 2026-12-23 (Law 18-05 compared with the official JORADP text; Law 18-04 and Order 09-04 are secondary references not compared with JORADP)
 Primary texts: Law No. 18-05 (10 May 2018) on E-Commerce, Law No. 18-04 on Post and Electronic Communications, Order No. 09-04 on ICT Offences.
 Official portals: https://sidjilcom.cnrc.dz/ | https://www.nic.dz/ | https://www.arpce.dz/ | https://www.joradp.dz/
 

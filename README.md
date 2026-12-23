@@ -12,7 +12,7 @@ It answers in exactly four short labelled lines, grounds every reply in a local 
 
 ## Highlights
 
-- **Four-line answers in the user's language** — direct answer, obligation, consequence if ignored, and sources. Refuses requests to falsify documents, evade the ANPDP, or hide personal data. Offline Arabic and Darija answers are Arabic-only (no English sentences or English law names leak in).
+- **Four-line answers in the user's language** — direct answer, obligation, consequence if ignored, and sources. Refuses requests to falsify documents, evade the ANPDP, or hide personal data: deterministic regex rules run first (and remain the offline fallback), and when a live model is connected an intent classifier also catches rephrased evasion requests. Offline Arabic and Darija answers are Arabic-only (no English sentences or English law names leak in). Breach questions lead with notifying the ANPDP without delay and qualify Art. 43 to its actual addressees.
 - **Streaming answers** — the text chat and the 3D office consume `POST /api/ask/stream` (Server-Sent Events) and show the answer as it is generated, with a graceful fallback to the plain JSON endpoint.
 - **Article-summary proof** — each answer returns matching **Article summaries** (`ملخص المادة`) from the local corpus with an official portal link, and the UI separates "N article summaries" from "retrieved context only". They summarise the article and are not certified verbatim JORADP wording; the proof drawer and answer card mirror right-to-left for Arabic/Darija.
 - **Honest legal framing** — both interfaces carry an informational-only / not-legal-advice note pointing to JORADP; fines, prison terms and articles are never invented.
@@ -20,7 +20,7 @@ It answers in exactly four short labelled lines, grounds every reply in a local 
 - **Private per-browser sessions** — each visitor gets an HttpOnly `lexdz_sid` cookie and an isolated conversation history (in-memory, 2-hour TTL).
 - **Resilient by design** — Gemini is the default live provider with retries/backoff and model fallbacks; if the provider still fails or no API key is configured, the grounded offline synthesizer answers instead, the UI shows a visible "offline fallback" notice, and a bounded TTL cache serves repeated fresh questions instantly. The 3D page uses a vendored Three.js module, so it works without a CDN.
 - **Hardened local server** — per-IP rate limits, security headers, question-size guards, and `/api/ingest` that always requires a matching `X-Admin-Token` (even on localhost; unset token disables ingestion).
-- **Tested and evaluated** — 34 core automated tests, 5 Playwright UI smoke tests, and a 22-question golden evaluation across EN / FR / AR / Darija, run in CI on Python 3.11 and 3.12.
+- **Tested and evaluated** — 41 core automated tests, 5 Playwright UI smoke tests, and a 25-question golden evaluation across EN / FR / AR / Darija, run in CI on Python 3.11 and 3.12.
 
 ## Screenshots
 
@@ -48,20 +48,22 @@ It answers in exactly four short labelled lines, grounds every reply in a local 
   <img src="docs/media/office-routines.gif" width="420" alt="Office routines: coffee break, PlayStation session and prayer on the mat" />
 </p>
 
-## What Was Collected & Verified (`knowledge/`)
+## What Is Collected & Reviewed (`knowledge/`)
+
+Only sources actually compared with official JORADP texts are called compared; the rest are marked as secondary summaries. `knowledge/manifest.json` records `review_status`, `last_reviewed`, and the compared / not-compared lists for every document, plus a top-level `source_review` summary.
 
 - `01_startup_labels_20_254_25_311.md` — Executive Decree `20-254` & Executive Decree `25-311` (1 Dec 2025, JORADP No. 81 of 7 Dec 2025): Startup (4 years, renewable once, ≤ 8 yrs, ≤ 250 employees), Scale-up (Arts. 31 bis 2–31 bis 7: 4 years renewable, ≥ 20% turnover growth over 3 yrs, ≥ 3% R&D, 30-day review + 15-day cure), Innovative Project, Incubator (5 years renewable), and `Law 22-09` SAS.
 - `02_company_creation_legal_forms.md` — `EURL`, `SARL` (`Law 15-20` abolished statutory minimum capital vs bank deposit practice), `SPA`, `SAS/SPAS`, CNRC/Notary/NIF/CASNOS/CNAS workflow, and foreign ownership (`2020 Finance Law` + `Investment Law 22-18`).
-- `03_data_protection_18_07_25_11.md` — `Law 18-07` as amended by `Law 25-11` (24 July 2025), `ANPDP Deliberation No. 01` (24 Dec 2025) on DPOs, Art. 7 explicit consent, `espace-rt.anpdp.dz` declarations/authorizations, Art. 38 security, Art. 43 breach notification, Arts. 44–45 cross-border transfers, and Arts. 55/56/65/66/67 penalties. Title V bis (Arts. 45 bis–45 bis 14, including the 5-day breach notice in Art. 45 bis 8 and DPIA in Art. 45 bis 6) applies only to law-enforcement processing, not ordinary startup data.
+- `03_data_protection_18_07_25_11.md` — `Law 18-07` as amended by `Law 25-11` (24 July 2025; both compared with official JORADP texts), `ANPDP Deliberation No. 01` (24 Dec 2025) on DPOs (secondary reference, not compared with JORADP), Art. 7 explicit consent, `espace-rt.anpdp.dz` declarations/authorizations, Art. 38 security, Art. 43 breach notification — addressed to **service providers on public electronic communications networks open to the public**, a scope Law 25-11 did not widen — Arts. 44–45 cross-border transfers, and Arts. 55/56/65/66/67 penalties. Title V bis (Arts. 45 bis–45 bis 14, including the 5-day breach notice in Art. 45 bis 8 and DPIA in Art. 45 bis 6) applies only to law-enforcement processing, not ordinary startup data. ANPDP portal rules and adequacy lists are dynamic and must be checked on the portal.
 - `04_ecommerce_and_digital_18_05.md` — `Law 18-05` on E-Commerce (Art. 8 hosting in Algeria + `.com.dz` domain only, Art. 9 national e-supplier file and CNRC domain deposit, Arts. 10–12 offer/contract, Art. 25 registers; Art. 38 fine only for Art. 5 breaches, Art. 39 for Arts. 11–12, Art. 42 domain suspension), `Law 18-04`, and `Order 09-04`.
 - `05_taxes_auto_entrepreneur_social_security.md` — Finance Laws 2024–2026 (`TAP` abolished, 4-year + 2-year Startup exemption under Art. 100 LF 2026), `Auto-Entrepreneur` (`Law 22-23` / `anae.dz` / 0.5% IFU / CNRC exemption), `CASNOS`, and `CNAS`.
 - `06_official_portals_and_gaps.md` — Official portals & dynamic rules requiring pre-filing verification.
-- `ar_01_startup_and_corporate.md` & `ar_02_data_protection_and_ecommerce.md` — Verified Arabic legal reference guides (covering `المادة` citations, `20-254`/`25-311`, `22-09`, `22-18`, `22-23`, `18-07`/`25-11`, and `18-05`).
-- `knowledge/articles.json` — 36 verified article records (law code, article number, titles and summaries in Arabic/English, official portal) indexed into SQLite FTS5 at startup (`knowledge/legal_index.db` is generated and git-ignored).
+- `ar_01_startup_and_corporate.md` & `ar_02_data_protection_and_ecommerce.md` — Arabic legal reference guides (`20-254`/`25-311` and `18-07`/`25-11` compared with official JORADP texts; `22-09`, `22-18`, `22-23`, `15-20`, Finance Law 2026 incentives, the ANPDP Deliberation and the Arabic summary of `18-05` are secondary summaries not compared with JORADP).
+- `knowledge/articles.json` — 36 article records: **33 compared with official JORADP texts** (Law 18-07: 18; Law 25-11: 3; Law 18-05: 7; Decree 20-254: 4; Decree 25-311: 1) and **3 secondary summaries not compared with JORADP** (Law 22-09 SAS, Law 22-18 Investment, Law 22-23 Auto-Entrepreneur). Each record has a law code, article number, Arabic/English titles and summaries, and an official portal, and is indexed into SQLite FTS5 at startup (`knowledge/legal_index.db` is generated and git-ignored).
 - `knowledge/custom/` — Drop-in folder (or use `python -m src.ingest` / Web UI **"Add Arabic Data"**) to ingest Arabic/French/English articles and immediately query them.
 - `knowledge/pdfs/` — Drop official JORADP PDFs here to automatically index and cite primary text pages.
 
-The knowledge base currently holds **8 curated documents + 1 official portal snapshot**, split into **34 retrieval chunks**, with a manifest `last_verified` date of **2026-12-23**. See `knowledge/manifest.json`.
+The knowledge base currently holds **8 curated documents + 1 official portal snapshot**, split into **34 retrieval chunks**, with a manifest `last_reviewed` date of **2026-12-23**. Per-document `review_status` (6 `partially_joradp_compared`, 2 `secondary_summary_not_joradp_compared`) and the explicit compared / not-compared source lists live in `knowledge/manifest.json`.
 
 ## Answer Format
 
@@ -77,6 +79,8 @@ Every answer is intentionally ultra-short and uses exactly four labelled lines (
 - Arabic: `**من سؤالك:**` / `**ما يجب عليك فعله:**` / `**إذا لم تفعل:**` / `**أخذته من:**`
 - Darija: `**من سؤالك:**` / `**واش لازم تدير:**` / `**إذا ما درتوش:**` / `**لقيتها في:**`
 - French: `**D'après votre question :**` / `**Ce que vous devez faire :**` / `**Si vous ne le faites pas :**` / `**Je l'ai trouvé dans :**`
+
+Breach questions (`leaked`, `breach`, `fuite`, `تسرب`, …) open with **notify the ANPDP without delay** and say when. They keep Art. 43 scoped to service providers on public electronic communications networks open to the public, note that Law 25-11 did not widen it, and state that the 5-day deadline in Art. 45 bis 8 covers law-enforcement processing only.
 
 The obligations and consequences come from `src/obligations.py` (grounded in the curated knowledge files) and are injected into both the LLM prompt and the offline synthesizer. Labels are canonicalized to the detected language after generation (`canonicalize_labels` in `src/llm_client.py`), so a Darija answer never drifts into MSA labels or vice versa. Prison terms and fine amounts are never invented: the agent says "possible imprisonment" only where the sources report criminal penalties.
 
@@ -125,7 +129,7 @@ python -m pip install -r requirements.txt
    python scripts/eval_answers.py --mode live      # configured LLM (.env), real latency
    python scripts/eval_answers.py --mode live --only en-aws-phone --strict --json eval/last_run.json
    ```
-   `eval/golden.json` holds 22 golden questions across English, French, Arabic and Darija (including refusal cases). Each item is scored on language detection, the four labelled lines in the expected language/order, refusal behaviour, expected law citations and latency.
+   `eval/golden.json` holds 25 golden questions across English, French, Arabic and Darija (including refusal cases and a data-breach case). Each item is scored on language detection, the four labelled lines in the expected language/order, refusal behaviour, expected law citations and latency.
 6. **Run tests:**
    ```bash
    python -m pytest -q
@@ -160,14 +164,14 @@ question
 
 | Path | Role |
 | --- | --- |
-| `src/guardrails.py` | Language detection (EN/FR/AR/Darija) and refusal rules |
+| `src/guardrails.py` | Language detection (EN/FR/AR/Darija), deterministic evasion/fake-document refusal rules and the offline fallback; live provider intent classification (`classify_evasion_intent`) catches rephrasings |
 | `src/query_planner.py`, `src/retriever.py`, `src/article_store.py` | Multi-reference planning, hybrid retrieval and exact-article SQLite FTS5 lookup |
 | `src/obligations.py`, `src/verifier.py` | Grounded duties/consequences and citation verification |
 | `src/llm_client.py` | Gemini streaming + retries/model fallbacks, provider fallbacks, label canonicalization, Arabic-only offline synthesizer |
 | `src/agent.py` | Orchestrator with per-caller history, bounded answer cache, `fallback_reason` and `article_evidence` |
 | `src/web.py`, `src/office_ui.py` | Local web server (SSE, rate limits, security headers, ingest auth), per-session cookies, text chat and 3D office |
 | `scripts/eval_answers.py`, `eval/golden.json` | Golden-question evaluation harness |
-| `tests/` | 34 core unit/integration tests + 5 Playwright UI smoke tests (sessions, evidence, guardrails, fallback, streaming, cache, limits, ingest auth, evaluation) |
+| `tests/` | 41 core unit/integration tests + 5 Playwright UI smoke tests (sessions, evidence, guardrails, breach scope, model intent classifier, fallback, streaming, cache, limits, ingest auth, evaluation) |
 
 ## Quality & CI
 
@@ -175,8 +179,8 @@ question
 
 - **Tests + offline eval** on Python **3.11** and **3.12** (`ubuntu-latest`):
   - `python -m compileall -q src scripts tests`
-  - `python -m pytest -q` — **39 tests** (the 5 Playwright UI tests skip when Playwright is not installed)
-  - `python scripts/eval_answers.py --mode offline --strict` — **22/22 golden questions**, scored on format, language, refusal and law citations
+  - `python -m pytest -q` — **46 tests** (the 5 Playwright UI tests skip when Playwright is not installed)
+  - `python scripts/eval_answers.py --mode offline --strict` — **25/25 golden questions**, scored on format, language, refusal and law citations
 - **UI smoke** on Python **3.12** with Playwright Chromium: `python -m pytest tests/test_ui_smoke.py -q` covers desktop office, Arabic RTL answer + proof, mobile bottom-sheet framing (office stays visible above the card, no horizontal overflow), streamed chat formatting, and the visible fallback notice.
 
 CI forces `LLM_PROVIDER=offline`: no API keys are needed, nothing is billed, and results are deterministic. Live-provider evaluation is optional and manual because it needs a real key and network access.
@@ -187,7 +191,7 @@ CI forces `LLM_PROVIDER=offline`: no API keys are needed, nothing is billed, and
 - **Ingestion is protected.** `/api/ingest` always requires an `X-Admin-Token` header matching `LEXDZ_ADMIN_TOKEN`, even from loopback addresses; when the token is unset ingestion is disabled (401). `/api/health` reports `admin_token_required: true`. The server binds to `127.0.0.1` by default; add TLS/reverse-proxy auth before exposing it.
 - **Abuse and input limits.** Per-IP sliding-window rate limits return `429` with `Retry-After`; questions are capped at 4,000 characters and ingest bodies at 2 MB. Responses carry CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy` headers.
 - **Sessions are in-memory.** They expire after 2 hours of inactivity and are lost on restart. They isolate conversations, not the shared knowledge base.
-- **Corpus scope.** The answer quality is bounded by the 36 curated articles and 34 chunks listed above; dynamic rules (fees, thresholds, portal procedures) must be re-verified on official portals. The Article summary drawer shows what the local corpus contains — article summaries, not certified verbatim JORADP text and not a live JORADP lookup.
+- **Corpus scope.** The answer quality is bounded by the 36 curated article records (33 compared with official JORADP texts, 3 secondary summaries) and 34 chunks listed above; dynamic rules (fees, thresholds, portal procedures) must be re-verified on official portals. The Article summary drawer shows what the local corpus contains — article summaries, not certified verbatim JORADP text and not a live JORADP lookup.
 - **Informational only.** This project is not legal advice and is not affiliated with ANPDP, CNRC, startup.dz or any Algerian authority. Always verify the current official text before acting.
 
 ## License

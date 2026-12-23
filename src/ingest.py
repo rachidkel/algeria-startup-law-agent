@@ -50,7 +50,7 @@ def normalize_to_markdown(
     header = [
         f"# {title}",
         "",
-        f"Last verified: {date.today().isoformat()}",
+        f"Last reviewed: {date.today().isoformat()}",
         f"Primary texts: {', '.join(all_laws) if all_laws else 'User-contributed legal text'}",
         f"Official portals: {' | '.join(all_portals)}",
         "",

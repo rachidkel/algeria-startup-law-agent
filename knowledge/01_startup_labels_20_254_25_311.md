@@ -1,6 +1,6 @@
 # Startup, Innovative Project, Incubator & Scale-up Labels in Algeria
 
-Last verified: 2026-12-23
+Last reviewed: 2026-12-23 (Executive Decrees 20-254 and 25-311 compared with the official JORADP texts; Law 22-09 and Finance Law 2026 incentives are secondary summaries not compared with JORADP — verify on official texts/portals)
 Primary texts: Executive Decree No. 20-254 (15 September 2020), Executive Decree No. 25-311 (1 December 2025, JORADP No. 81 of 7 December 2025), Law No. 22-09 (5 May 2022).
 Official portals: https://startup.dz/ | https://mde.gov.dz/ | https://www.joradp.dz/
 

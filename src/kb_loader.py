@@ -22,8 +22,8 @@ class LegalChunk:
     content: str
     legal_texts: tuple[str, ...] = field(default_factory=tuple)
     official_portals: tuple[str, ...] = field(default_factory=tuple)
-    verification_status: str = "verified"
-    last_verified: str = ""
+    review_status: str = "not_joradp_compared"
+    last_reviewed: str = ""
     source_file: str = ""
 
 
@@ -59,12 +59,12 @@ def _split_markdown_sections(text: str, fallback_title: str) -> list[tuple[str, 
     return [(heading, "\n".join(body).strip()) for heading, body in sections if "\n".join(body).strip()]
 
 
-def _extract_custom_metadata(raw: str, fallback_title: str, default_verified: str) -> tuple[str, tuple[str, ...], tuple[str, ...], str]:
-    """Extract optional title/Primary texts/Official portals headers from custom files."""
+def _extract_custom_metadata(raw: str, fallback_title: str, default_reviewed: str) -> tuple[str, tuple[str, ...], tuple[str, ...], str]:
+    """Extract optional title/Primary texts/Official portals/Last reviewed headers from custom files."""
     title = fallback_title
     legal_texts: list[str] = []
     portals: list[str] = []
-    verified = default_verified
+    reviewed = default_reviewed
 
     for line in raw.splitlines()[:12]:
         if line.startswith("# "):
@@ -75,8 +75,8 @@ def _extract_custom_metadata(raw: str, fallback_title: str, default_verified: st
         elif line.lower().startswith("official portals:"):
             val = line.split(":", 1)[1].strip()
             portals.extend(x.strip() for x in val.split("|") if x.strip())
-        elif line.lower().startswith("last verified:"):
-            verified = line.split(":", 1)[1].strip()
+        elif line.lower().startswith(("last reviewed:", "last verified:")):
+            reviewed = line.split(":", 1)[1].strip()
 
     laws_in_text, _ = extract_legal_references(raw)
     for law in sorted(laws_in_text):
@@ -84,10 +84,10 @@ def _extract_custom_metadata(raw: str, fallback_title: str, default_verified: st
         if not any(law in existing for existing in legal_texts):
             legal_texts.append(label)
 
-    return title, tuple(legal_texts), tuple(portals), verified
+    return title, tuple(legal_texts), tuple(portals), reviewed
 
 
-def _load_custom_chunks(custom_dir: Path, last_verified: str) -> list[LegalChunk]:
+def _load_custom_chunks(custom_dir: Path, last_reviewed: str) -> list[LegalChunk]:
     """Load user-supplied Arabic/French/English documents from knowledge/custom/."""
     if not custom_dir.exists():
         return []
@@ -122,14 +122,14 @@ def _load_custom_chunks(custom_dir: Path, last_verified: str) -> list[LegalChunk
                         content=str(entry["content"]),
                         legal_texts=tuple(entry.get("legal_texts", ())),
                         official_portals=tuple(entry.get("official_portals", ())),
-                        verification_status="custom_user_data",
-                        last_verified=str(entry.get("last_verified", last_verified)),
+                        review_status="custom_user_data",
+                        last_reviewed=str(entry.get("last_reviewed", entry.get("last_verified", last_reviewed))),
                         source_file=f"custom/{path.name}",
                     )
                 )
             continue
 
-        title, legal_texts, portals, verified = _extract_custom_metadata(raw, path.stem, last_verified)
+        title, legal_texts, portals, reviewed = _extract_custom_metadata(raw, path.stem, last_reviewed)
         sections = _split_markdown_sections(raw, title)
         if not sections:
             sections = [(title, raw)]
@@ -143,15 +143,15 @@ def _load_custom_chunks(custom_dir: Path, last_verified: str) -> list[LegalChunk
                     content=body,
                     legal_texts=legal_texts,
                     official_portals=portals,
-                    verification_status="custom_user_data",
-                    last_verified=verified,
+                    review_status="custom_user_data",
+                    last_reviewed=reviewed,
                     source_file=f"custom/{path.name}",
                 )
             )
     return chunks
 
 
-def _load_pdf_chunks(pdf_dir: Path, last_verified: str) -> list[LegalChunk]:
+def _load_pdf_chunks(pdf_dir: Path, last_reviewed: str) -> list[LegalChunk]:
     """Optionally extract text chunks from official JORA PDFs dropped in knowledge/pdfs/."""
     if not pdf_dir.exists():
         return []
@@ -185,8 +185,8 @@ def _load_pdf_chunks(pdf_dir: Path, last_verified: str) -> list[LegalChunk]:
                     content=text,
                     legal_texts=texts,
                     official_portals=("https://www.joradp.dz/",),
-                    verification_status="primary_pdf_text",
-                    last_verified=last_verified,
+                    review_status="primary_pdf_text",
+                    last_reviewed=last_reviewed,
                     source_file=f"pdfs/{pdf_path.name}#page={page_idx}",
                 )
             )
@@ -219,13 +219,19 @@ def load_knowledge_base(
                     content=body,
                     legal_texts=tuple(doc.get("legal_texts", ())),
                     official_portals=tuple(doc.get("official_portals", ())),
-                    verification_status=doc.get("verification_status", "verified"),
-                    last_verified=doc.get("last_verified", manifest.get("last_verified", "")),
+                    review_status=doc.get(
+                        "review_status",
+                        doc.get("verification_status", "not_joradp_compared"),
+                    ),
+                    last_reviewed=doc.get(
+                        "last_reviewed",
+                        doc.get("last_verified", manifest.get("last_reviewed", manifest.get("last_verified", ""))),
+                    ),
                     source_file=doc["file"],
                 )
             )
 
-    last_verified = manifest.get("last_verified", "")
-    chunks.extend(_load_custom_chunks(custom_dir, last_verified))
-    chunks.extend(_load_pdf_chunks(pdf_dir, last_verified))
+    last_reviewed = manifest.get("last_reviewed", manifest.get("last_verified", ""))
+    chunks.extend(_load_custom_chunks(custom_dir, last_reviewed))
+    chunks.extend(_load_pdf_chunks(pdf_dir, last_reviewed))
     return manifest, chunks

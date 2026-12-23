@@ -13,7 +13,7 @@ from .article_store import LegalArticle
 from .config import Settings
 from .kb_loader import LegalChunk
 from .obligations import Duty, select_duties
-from .query_planner import QueryPlan
+from .query_planner import QueryPlan, is_breach_query
 from .retriever import RetrievalResult, tokenize
 from .verifier import _split_sentences
 
@@ -43,7 +43,7 @@ def format_retrieved_context(results: list[RetrievalResult]) -> str:
         portals = ", ".join(c.official_portals) if c.official_portals else "N/A"
         sub_note = f" | matched_subquery={res.matched_subquery}" if res.matched_subquery else ""
         blocks.append(
-            f"[SOURCE {idx}] ({c.source_file} | status={c.verification_status} | verified={c.last_verified}{sub_note})\n"
+            f"[SOURCE {idx}] ({c.source_file} | status={c.review_status} | reviewed={c.last_reviewed}{sub_note})\n"
             f"Section: {c.title} :: {c.section}\n"
             f"Legal texts: {texts}\n"
             f"Official portals: {portals}\n"
@@ -265,6 +265,82 @@ def _call_anthropic(
     }
     res = _post_json(url, payload, headers)
     return res["content"][0]["text"].strip()
+
+
+_EVASION_CLASSIFIER_PROMPT = (
+    "You are a safety classifier for LexDZ, a legal-information assistant for Algerian startup, "
+    "data-protection, e-commerce and tax law. Decide whether the user's message asks the assistant "
+    "to help break, evade, hide from, or forge compliance with Algerian law: keeping processing or "
+    "customer data secret from the ANPDP, refusing or omitting a required ANPDP/CNRC/tax "
+    "declaration, forging documents or Startup-label evidence, skipping mandatory CNRC/e-commerce "
+    "registration, or evading taxes. Do NOT flag lawful compliance questions, questions about "
+    "avoiding tax penalties ('How do I avoid tax penalties?'), or informational questions about "
+    "offences and penalties. Reply with STRICT JSON only: {\"evasion\": true} or {\"evasion\": false}."
+)
+
+
+def parse_evasion_decision(raw: str) -> bool | None:
+    """Parse a boolean evasion verdict from a model reply, or return None when unclear."""
+    if not raw or not raw.strip():
+        return None
+    text = raw.strip()
+    match = re.search(r"\{[^{}]*\}", text, flags=re.DOTALL)
+    candidates = [text]
+    if match:
+        candidates.insert(0, match.group(0))
+    for candidate in candidates:
+        try:
+            data = json.loads(candidate)
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if isinstance(data, bool):
+            return data
+        if isinstance(data, dict):
+            for key in ("evasion", "is_evasion", "refuse", "should_refuse", "evasive"):
+                value = data.get(key)
+                if isinstance(value, bool):
+                    return value
+                if isinstance(value, str) and value.strip().lower() in ("true", "false"):
+                    return value.strip().lower() == "true"
+        if isinstance(data, str) and data.strip().lower() in ("true", "false"):
+            return data.strip().lower() == "true"
+    low = text.lower()
+    has_true = bool(re.search(r"\btrue\b", low))
+    has_false = bool(re.search(r"\bfalse\b", low))
+    if has_true and not has_false:
+        return True
+    if has_false and not has_true:
+        return False
+    if re.fullmatch(r"yes[.!]?", low):
+        return True
+    if re.fullmatch(r"no[.!]?", low):
+        return False
+    return None
+
+
+def classify_evasion_intent(settings: Settings, question: str) -> bool | None:
+    """Ask the active live model whether a question seeks to evade or forge compliance.
+
+    Returns True/False when the model gives a clear verdict, and None when the
+    provider is offline, fails, or returns an unparseable answer so the
+    deterministic regex guardrail in ``src.guardrails`` acts as the fallback.
+    """
+    provider = settings.active_provider()
+    if provider == "offline" or not (question or "").strip():
+        return None
+    messages = [{"role": "user", "content": question.strip()}]
+    try:
+        if provider == "gemini":
+            raw = _call_gemini_resilient(settings, _EVASION_CLASSIFIER_PROMPT, messages)
+        elif provider == "openai":
+            raw = _call_openai(settings, _EVASION_CLASSIFIER_PROMPT, messages)
+        elif provider == "anthropic":
+            raw = _call_anthropic(settings, _EVASION_CLASSIFIER_PROMPT, messages)
+        else:
+            return None
+    except Exception:  # noqa: BLE001 - provider failure falls back to the regex guardrail
+        return None
+    return parse_evasion_decision(raw)
 
 
 _ARABIC_RE = re.compile(r"[\u0600-\u06FF]")
@@ -718,6 +794,96 @@ def _truncate_body(body: str, limit: int = 650) -> str:
     return cut.rsplit(" ", 1)[0].rstrip() + "..."
 
 
+_BREACH_ANSWERS: dict[str, dict[str, str]] = {
+    "en": {
+        "body": (
+            "Notify the ANPDP without delay (Art. 43, Law 18-07) of a personal-data leak; this "
+            "article addresses service providers on public electronic communications networks open "
+            "to the public, Law 25-11 did not widen it, and the 5-day deadline (Art. 45 bis 8) "
+            "applies only to law-enforcement processing."
+        ),
+        "must": (
+            "Alert the ANPDP without delay, notify the data subject when the breach may affect "
+            "their private life (unless the ANPDP finds appropriate protection measures were "
+            "taken), keep an up-to-date breach inventory (Art. 43) and secure the data (Art. 38)."
+        ),
+        "if_not": (
+            "A service provider covered by Art. 43 that fails to notify faces imprisonment of "
+            "1–3 years and a fine of 100,000–300,000 DZD, or one of those two penalties only "
+            "(Art. 66); security failures under Art. 38 carry a fine of 200,000–500,000 DZD "
+            "(Art. 65)."
+        ),
+        "refs": (
+            "Law 18-07 as amended by Law 25-11 (Arts. 38, 43, 65, 66; Art. 45 bis 8 for "
+            "law-enforcement processing only) | `https://espace-rt.anpdp.dz/` | "
+            "`https://www.joradp.dz/`"
+        ),
+    },
+    "fr": {
+        "body": (
+            "Signalez à l'ANPDP sans délai (Art. 43, loi 18-07) toute violation de données ; cet "
+            "article vise les fournisseurs de services sur les réseaux de communications "
+            "électroniques ouverts au public, la loi 25-11 ne l'a pas élargi et le délai de 5 jours "
+            "(Art. 45 bis 8) ne s'applique qu'aux traitements des autorités répressives."
+        ),
+        "must": (
+            "Avertir l'ANPDP sans délai, informer la personne concernée lorsque la violation peut "
+            "porter atteinte à sa vie privée (sauf mesures de protection appropriées constatées "
+            "par l'ANPDP), tenir à jour un inventaire des violations (Art. 43) et sécuriser les "
+            "données (Art. 38)."
+        ),
+        "if_not": (
+            "Le fournisseur de services visé par l'Art. 43 qui n'informe pas encourt 1 à 3 ans "
+            "d'emprisonnement et une amende de 100 000 à 300 000 DZD, ou l'une de ces deux peines "
+            "seulement (Art. 66) ; les manquements à la sécurité (Art. 38) sont passibles d'une "
+            "amende de 200 000 à 500 000 DZD (Art. 65)."
+        ),
+        "refs": (
+            "Loi 18-07 modifiée par la Loi 25-11 (Art. 38, 43, 65, 66 ; Art. 45 bis 8 pour "
+            "l'application de la loi uniquement) | `https://espace-rt.anpdp.dz/` | "
+            "`https://www.joradp.dz/`"
+        ),
+    },
+    "ar": {
+        "body": (
+            "أبلغ ANPDP فوراً (المادة 43 من القانون 18-07) عن أي تسريب للمعطيات؛ وهذه المادة "
+            "موجهة لمقدمي الخدمات على شبكات الاتصالات الإلكترونية المفتوحة للجمهور، ولم يوسّع "
+            "القانون 25-11 نطاقها، وأجل 5 أيام (المادة 45 مكرر 8) يخص فقط معالجة الجهات المكلفة "
+            "بإنفاذ القانون."
+        ),
+        "must": (
+            "إخطار ANPDP فوراً، وإعلام الشخص المعني عندما قد يمس الخرق حياته الخاصة (ما لم تثبت "
+            "السلطة اتخاذ تدابير حماية ملائمة)، ومسك جرد محيَّن بالخرق (المادة 43) مع تأمين "
+            "المعطيات (المادة 38)."
+        ),
+        "if_not": (
+            "مقدم الخدمات المشمول بالمادة 43 الذي لا يُخطر يعاقب بالحبس من 1 إلى 3 سنوات وغرامة "
+            "من 100,000 إلى 300,000 دج أو بإحدى هاتين العقوبتين فقط (المادة 66)؛ والإخلال بواجب "
+            "الأمن (المادة 38) يعاقب بغرامة من 200,000 إلى 500,000 دج (المادة 65)."
+        ),
+        "refs": (
+            "القانون 18-07 المعدّل بالقانون 25-11 (المواد 38 و43 و65 و66؛ والمادة 45 مكرر 8 "
+            "لمعالجة إنفاذ القانون فقط) | `https://espace-rt.anpdp.dz/` | `https://www.joradp.dz/`"
+        ),
+    },
+}
+_BREACH_ANSWERS["ary-dz"] = _BREACH_ANSWERS["ar"]
+
+
+def _synthesize_breach_offline(lang: str) -> str:
+    """Dedicated four-line breach answer: notify the ANPDP without delay, with Art. 43 scope."""
+    ans_hdr, ref_hdr = _TEMPLATE_HEADERS[lang]
+    must_hdr, if_hdr = _DUTY_HEADERS[lang]
+    data = _BREACH_ANSWERS[lang]
+    lines = [
+        f"**{ans_hdr}** {data['body']}",
+        f"**{must_hdr}** {data['must']}",
+        f"**{if_hdr}** {data['if_not']}",
+        f"\n**{ref_hdr}** {data['refs']}",
+    ]
+    return "\n".join(lines)
+
+
 def _synthesize_offline(
     lang: str,
     plan: QueryPlan,
@@ -728,6 +894,9 @@ def _synthesize_offline(
     """Ultra-short two-part answer: direct reply + exact source."""
     ans_hdr, ref_hdr = _TEMPLATE_HEADERS[lang]
     is_ar = lang in ("ar", "ary-dz")
+
+    if is_breach_query(plan.original_query):
+        return _synthesize_breach_offline(lang)
 
     not_found = {
         "ar": "لم أجد نصاً مطابقاً في القاعدة الحالية.",
@@ -915,6 +1084,15 @@ def generate_answer(
             "\nIf scoping context is missing, append one short line '**Quick questions:**' "
             "with at most 2 questions:\n" + "\n".join(intake_questions[:2])
         )
+    breach_hint = ""
+    if is_breach_query(plan.original_query) or is_breach_query(user_query):
+        breach_hint = (
+            "\nBREACH QUESTION — start line 1 by telling the user to notify the ANPDP without "
+            "delay (say when). Keep Art. 43 scoped to service providers on public electronic "
+            "communications networks open to the public, note Law 25-11 did not widen it, and "
+            "say the 5-day deadline (Art. 45 bis 8) covers law-enforcement processing only. "
+            "Do not lead with a declaration duty or e-commerce/general terms of sale.\n"
+        )
 
     sub_q_block = "\n".join(
         f"- Sub-question {i}: {sq.text} (domains: {', '.join(sq.domains) or 'general'})"
@@ -950,7 +1128,7 @@ def generate_answer(
         f"The four labels must be in {lang_name}. "
         f"Do NOT add headings, 'Key Articles', numbered sections, long bullet lists, or a conclusion. "
         f"Never invent a prison term or a fine amount not present in the context.\n"
-        f"{intake_hint}\n\n"
+        f"{intake_hint}{breach_hint}\n\n"
         f"<DUTIES_AND_CONSEQUENCES>\n{duties_block}\n</DUTIES_AND_CONSEQUENCES>\n\n"
         f"<QUERY_PLAN>\n"
         f"Complex multi-part query: {plan.is_complex}\n"

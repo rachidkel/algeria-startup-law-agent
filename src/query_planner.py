@@ -22,11 +22,12 @@ DOMAIN_KEYWORDS: dict[str, tuple[str, ...]] = {
     "data_protection": (
         "data", "personal", "privacy", "anpdp", "18-07", "25-11", "dpo", "consent",
         "consentement", "declaration", "declare", "declar", "authorization", "autorisation",
-        "processing", "traitem", "breach", "aws", "gcp", "azure", "cloud", "transfer",
+        "processing", "traitem", "breach", "leak", "leaked", "hacked", "compromised",
+        "exposed", "aws", "gcp", "azure", "cloud", "transfer",
         "transfert", "abroad", "database", "base de donnees", "phone", "client data",
-        "localization", "espace-rt", "deliberation", "anpdp.dz",
-        "معطيات", "بيانات", "شخصيه", "موافقه", "تصريح", "ترخيص", "معالجه", "تسريب", "خرق",
-        "نقل", "سحابه", "توطين", "مندوب",
+        "localization", "espace-rt", "deliberation", "anpdp.dz", "fuite", "piratage",
+        "معطيات", "بيانات", "شخصيه", "موافقه", "تصريح", "ترخيص", "معالجه", "تسريب", "تسرب",
+        "خرق", "اختراق", "نقل", "سحابه", "توطين", "مندوب",
     ),
     "ecommerce_digital": (
         "e-commerce", "ecommerce", "18-05", ".dz", ".com.dz", "com.dz", "nic.dz", "hosting",
@@ -48,6 +49,29 @@ SPLIT_CLAUSE_RE = re.compile(
     r"(?:[?؟;]+|\n+|[,،]\s*(?:and|also|plus|et|ainsi que|هل|و|كذلك|بالإضافة إلى|مع)?\s*|\s+(?:and also|ainsi que|بالإضافة إلى)\s+)",
     re.IGNORECASE,
 )
+
+_BREACH_LATIN_RE = re.compile(
+    r"\b(?:data\s+breach|breach(?:es)?|leak(?:s|ed|ing|age)?|"
+    r"hack(?:s|ed|ing)?|compromis(?:e|ed|ing)|"
+    r"stolen\s+(?:data|database|customers?)|"
+    r"(?:lost|missing)\s+(?:data|customer\s+data|database)|data\s+loss|"
+    r"exposed\s+(?:data|database|customers?)|unauthori[sz]ed\s+access|"
+    r"fuite(?:s|r)?(?:\s+de\s+donnees)?|violation\s+(?:de|des)\s+donnees|"
+    r"piratage|divulgation(?:\s+de\s+donnees)?|perte\s+de\s+donnees|"
+    r"donnees\s+perdues|acces\s+non\s+autorise)\b",
+    re.IGNORECASE,
+)
+_BREACH_ARABIC_RE = re.compile(
+    r"(?:تسريب|تسرب|تسربت|اختراق|اخترقت|خرق\s+المعطيات|افشاء|افشائها|"
+    r"ولوج\s+غير\s+مرخص|فقدان\s+المعطيات|ضاعت\s+المعطيات|ضاعت\s+البيانات|"
+    r"ضاع\s+قاعده\s+بيانات|تسرب\s+قاعده\s+بيانات)"
+)
+
+
+def is_breach_query(text: str) -> bool:
+    """True when the question concerns a personal-data breach, leak or unauthorised access."""
+    norm = normalize_arabic_and_latin(text or "")
+    return bool(_BREACH_LATIN_RE.search(norm) or _BREACH_ARABIC_RE.search(norm))
 
 
 @dataclass(frozen=True)

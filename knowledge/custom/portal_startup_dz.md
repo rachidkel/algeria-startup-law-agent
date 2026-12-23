@@ -1,6 +1,6 @@
 # Official Startup.dz Portal Snapshot
 
-Last verified: 2026-12-09
+Last reviewed: 2026-12-09 (portal snapshot; not a JORADP text and not compared with JORADP — check https://startup.dz/ for current content)
 Primary texts: Executive Decree 20-254, Executive Decree 25-311
 Official portals: https://startup.dz/
 

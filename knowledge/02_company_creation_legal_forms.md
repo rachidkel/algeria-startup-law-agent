@@ -1,6 +1,6 @@
 # Company Creation, Legal Forms & Foreign Ownership in Algeria
 
-Last verified: 2026-12-09
+Last reviewed: 2026-12-09 (secondary summary of commercial-law rules and practice; not compared with JORADP texts — verify against official texts and the current Finance Law before filing)
 Primary texts: Algerian Commercial Code (amended by Law No. 15-20), Law No. 22-09 (5 May 2022), Finance Law 2020, Investment Law No. 22-18 (24 July 2022).
 Official portals: https://sidjilcom.cnrc.dz/ | https://aapi.dz/ | https://www.mfdgi.gov.dz/
 
