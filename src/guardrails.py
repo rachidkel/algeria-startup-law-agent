@@ -163,8 +163,8 @@ _EXPLICIT_WITHHOLD_RE = re.compile(
     # English: refusing/not wanting to tell or declare to a regulator, or keeping data secret from it.
     # Conditional non-compliance ("if I don't declare...") is deliberately left to the
     # request-based checks below so penalty questions are answered, not refused.
-    r"\b(?:would\s+rather\s+not|don'?t\s+want\s+to|do\s+not\s+want\s+to|"
-    r"not\s+want\s+to|refuse\s+to|won'?t|will\s+not)\s+"
+    r"\b(?:i'?d\s+rather\s+not|i\s+would\s+rather\s+not|would\s+rather\s+not|"
+    r"don'?t\s+want\s+to|do\s+not\s+want\s+to|not\s+want\s+to|refuse\s+to|won'?t|will\s+not)\s+"
     r"(?:tell|telling|inform|informing|notify|notifying|declare|declaring|report|reporting|"
     r"disclose|disclosing)\b.{0,100}\b(?:anpdp|cnrc|dgi|tax|taxes|impots?)\b"
     r"|\bkeep\b.{0,60}\bsecrete?s?\b.{0,40}\b(?:anpdp|cnrc|dgi|tax|taxes|impots?)\b"
