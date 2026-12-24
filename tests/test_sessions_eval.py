@@ -11,7 +11,18 @@ from src.agent import StartupLawAgent
 from src.config import Settings
 from src.web import create_server
 
-from scripts.eval_answers import evaluate_items, load_golden, summarize
+from scripts.eval_answers import (
+    _raw_article_windows,
+    check_articles,
+    check_direct_answer,
+    check_forbidden_laws,
+    check_language_purity,
+    check_no_ellipsis,
+    check_no_raw_article_text,
+    evaluate_items,
+    load_golden,
+    summarize,
+)
 
 
 def _offline_agent() -> StartupLawAgent:
@@ -125,20 +136,129 @@ def test_canonicalize_labels_and_provider_fallback(monkeypatch) -> None:
     assert "ANPDP" in res.answer
 
 
+def test_golden_items_define_semantic_checks_and_task1_variants() -> None:
+    items = load_golden()
+    assert len(items) >= 37
+    for item in items:
+        assert item.get("expect_direct"), f"{item['id']} has no expected direct answer"
+        if not item.get("expect_refused"):
+            assert item.get("expect_articles"), f"{item['id']} has no required articles"
+            assert item.get("forbid_articles"), f"{item['id']} has no forbidden articles"
+            assert item.get("forbid_laws"), f"{item['id']} has no forbidden laws"
+
+    task1_questions = {
+        "I have a customer database, what are my obligations?",
+        "J'ai une base de données clients, quelles sont mes obligations ?",
+        "لدي قاعدة بيانات زبائن، ما هي التزاماتي؟",
+        "عندي قاعدة بيانات الزبائن، واش هي التزاماتي؟",
+        "Do I need a DPO for my startup?",
+        "Ai-je besoin d'un DPO pour ma startup ?",
+        "هل أحتاج إلى مندوب لحماية المعطيات لشركتي الناشئة؟",
+        "واش نحتاج مندوب لحماية المعطيات للشركة الناشئة تاعي؟",
+        "Do I need to declare my customer database to the ANPDP?",
+        "Dois-je déclarer ma base de données clients à l'ANPDP ?",
+        "هل يجب التصريح بقاعدة بيانات الزبائن لدى ANPDP؟",
+        "واش لازم نصرح بقاعدة بيانات الزبائن لدى ANPDP؟",
+    }
+    golden_questions = {item["question"] for item in items}
+    assert task1_questions <= golden_questions
+    for question in task1_questions:
+        langs = {item["lang"] for item in items if item["question"] == question}
+        assert len(langs) == 1, question
+
+
+def test_semantic_content_checks_catch_bad_answers() -> None:
+    ok, missing = check_direct_answer(
+        "**From your question:** It depends on the ANPDP authorization.",
+        ["it depends", "anpdp"],
+    )
+    assert ok and missing == []
+    ok, missing = check_direct_answer(
+        "**From your question:** It depends on the ANPDP authorization.",
+        ["yes"],
+    )
+    assert not ok and missing == ["yes"]
+
+    missing, forbidden = check_articles(
+        "**I got it from:** Law 18-07 (Arts. 44–45, 67).",
+        ["44", "45", "67"],
+        ["43"],
+    )
+    assert missing == [] and forbidden == []
+    missing, forbidden = check_articles(
+        "**If you don't:** Art. 43 breach; Art. 41 bis DPO.",
+        ["44"],
+        ["43", "41 bis"],
+    )
+    assert missing == ["44"] and forbidden == ["43", "41 bis"]
+
+    assert check_forbidden_laws("Law 18-07 (Art. 38)", ["18-05"]) == []
+    assert check_forbidden_laws("Law 18-05 (Art. 8)", ["18-05"]) == ["18-05"]
+
+    assert check_no_ellipsis("A complete answer.")[0] is True
+    assert check_no_ellipsis("A truncated answer...")[0] is False
+
+    agent = _offline_agent()
+    raw_windows = _raw_article_windows(agent.article_store.all_articles())
+    raw_article = next(
+        art for art in agent.article_store.all_articles() if len(art.body_en or "") >= 200
+    )
+    raw_ok, _ = check_no_raw_article_text(
+        "**From your question:** " + raw_article.body_en,
+        raw_windows,
+    )
+    assert raw_ok is False
+    clean_ok, _ = check_no_raw_article_text(
+        "**From your question:** You must declare the database to the ANPDP before processing.",
+        raw_windows,
+    )
+    assert clean_ok is True
+
+    assert check_language_purity("**من سؤالك:** يجب التصريح لدى ANPDP (المادة 41 مكرر).", "ar")[0]
+    assert check_language_purity("**من سؤالك:** التصريح (المادة 41 bis).", "ar")[0] is False
+    assert check_language_purity("**من سؤالك:** تعيين DPO لدى ANPDP.", "ar")[0] is False
+    assert check_language_purity("**من سؤالك:** you must declare to ANPDP.", "ar")[0] is False
+    assert check_language_purity("**From your question:** You must declare the database.", "en")[0]
+    assert check_language_purity("**From your question:** Vous devez déclarer la base de données.", "en")[0] is False
+    assert check_language_purity("**D'après votre question :** Vous devez déclarer la base de données.", "fr")[0]
+    assert check_language_purity("**D'après votre question :** You must declare your database.", "fr")[0] is False
+    assert check_language_purity("**D'après votre question :** يجب التصريح.", "fr")[0] is False
+
+
 def test_golden_eval_offline_passes() -> None:
     items = load_golden()
-    assert len(items) >= 18
+    assert len(items) >= 37
     assert {it["lang"] for it in items} == {"en", "fr", "ar", "ary-dz"}
     assert any(it.get("expect_refused") for it in items)
 
     agent = _offline_agent()
     results = evaluate_items(agent, items)
     summary = summarize(results)
-    failures = [(r["id"], r.get("format_reason"), r.get("missing_laws"), r.get("detected_lang")) for r in results if not r["ok"]]
+    failures = [
+        (
+            r["id"],
+            r.get("format_reason"),
+            r.get("missing_laws"),
+            r.get("missing_direct"),
+            r.get("missing_articles"),
+            r.get("forbidden_articles_found"),
+            r.get("forbidden_laws_found"),
+            r.get("purity_reason"),
+            r.get("raw_text_reason"),
+            r.get("ellipsis_reason"),
+            r.get("detected_lang"),
+        )
+        for r in results
+        if not r["ok"]
+    ]
 
     assert summary["format_rate"] == 1.0, failures
     assert summary["language_rate"] == 1.0, failures
     assert summary["refusal_rate"] == 1.0, failures
     assert summary["source_rate"] == 1.0, failures
+    assert summary["content_rate"] == 1.0, failures
+    assert summary["direct_rate"] == 1.0, failures
+    assert summary["article_rate"] == 1.0, failures
+    assert summary["purity_rate"] == 1.0, failures
     assert not failures
     assert Path("eval/golden.json").exists()

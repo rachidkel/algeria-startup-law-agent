@@ -1007,9 +1007,13 @@ def _synthesize_offline(
         ordered = [r for r in ordered if _has_arabic(r.chunk.content)]
 
     # Runtime-ingested custom documents take precedence over generic topic answers.
+    # Scraped portal snapshots (custom/portal_*.md) are not legal texts: they stay
+    # supporting evidence and must not replace the curated topic direct answer.
     for res in ordered[:2]:
-        if res.chunk.doc_id.startswith("custom_"):
-            return _custom_chunk_answer(lang, plan, res.chunk, duties)
+        chunk = res.chunk
+        source_name = (getattr(chunk, "source_file", "") or "").replace("\\", "/").rsplit("/", 1)[-1].lower()
+        if chunk.doc_id.startswith("custom_") and not source_name.startswith("portal_"):
+            return _custom_chunk_answer(lang, plan, chunk, duties)
 
     directs = [d.direct_text(lang) for d in duties]
     musts = [d.text(lang)[0] for d in duties]
