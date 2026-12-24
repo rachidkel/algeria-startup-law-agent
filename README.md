@@ -12,7 +12,7 @@ It answers in exactly four short labelled lines, grounds every reply in a local 
 
 ## Highlights
 
-- **Four-line answers in the user's language** — direct answer, obligation, consequence if ignored, and sources. Refuses requests to falsify documents, evade the ANPDP, or hide personal data: deterministic regex rules run first (and remain the offline fallback), and when a live model is connected an intent classifier also catches rephrased evasion requests. Offline Arabic and Darija answers are Arabic-only (no English sentences or English law names leak in). Breach questions lead with notifying the ANPDP without delay and qualify Art. 43 to its actual addressees.
+- **Four-line answers in the user's language** — direct answer, obligation, consequence if ignored, and sources. Refuses requests to falsify documents, evade the ANPDP, or hide personal data: deterministic regex rules run first (and remain the offline fallback), and when a live model is connected an intent classifier also catches rephrased evasion requests. Offline Arabic and Darija answers are Arabic-only (no English sentences or English law names leak in). Breach questions first state that Art. 43 applies to service providers on public electronic communications networks open to the public (who must notify the ANPDP without delay), then tell non-providers to secure the data, record what happened and ask a lawyer whether to notify.
 - **Streaming answers** — the text chat and the 3D office consume `POST /api/ask/stream` (Server-Sent Events) and show the answer as it is generated, with a graceful fallback to the plain JSON endpoint.
 - **Article-summary proof** — each answer returns matching **Article summaries** (`ملخص المادة`) from the local corpus with an official portal link, and the UI separates "N article summaries" from "retrieved context only". They summarise the article and are not certified verbatim JORADP wording; the proof drawer and answer card mirror right-to-left for Arabic/Darija.
 - **Honest legal framing** — both interfaces carry an informational-only / not-legal-advice note pointing to JORADP; fines, prison terms and articles are never invented.
@@ -20,7 +20,7 @@ It answers in exactly four short labelled lines, grounds every reply in a local 
 - **Private per-browser sessions** — each visitor gets an HttpOnly `lexdz_sid` cookie and an isolated conversation history (in-memory, 2-hour TTL).
 - **Resilient by design** — Gemini is the default live provider with retries/backoff and model fallbacks; if the provider still fails or no API key is configured, the grounded offline synthesizer answers instead, the UI shows a visible "offline fallback" notice, and a bounded TTL cache serves repeated fresh questions instantly. The 3D page uses a vendored Three.js module, so it works without a CDN.
 - **Hardened local server** — per-IP rate limits, security headers, question-size guards, and `/api/ingest` that always requires a matching `X-Admin-Token` (even on localhost; unset token disables ingestion).
-- **Tested and evaluated** — 41 core automated tests, 5 Playwright UI smoke tests, and a 25-question golden evaluation across EN / FR / AR / Darija, run in CI on Python 3.11 and 3.12.
+- **Tested and evaluated** - 43 core automated tests, 5 Playwright UI smoke tests, and a 25-question golden evaluation across EN / FR / AR / Darija, run in CI on Python 3.11 and 3.12.
 
 ## Screenshots
 
@@ -80,7 +80,7 @@ Every answer is intentionally ultra-short and uses exactly four labelled lines (
 - Darija: `**من سؤالك:**` / `**واش لازم تدير:**` / `**إذا ما درتوش:**` / `**لقيتها في:**`
 - French: `**D'après votre question :**` / `**Ce que vous devez faire :**` / `**Si vous ne le faites pas :**` / `**Je l'ai trouvé dans :**`
 
-Breach questions (`leaked`, `breach`, `fuite`, `تسرب`, …) open with **notify the ANPDP without delay** and say when. They keep Art. 43 scoped to service providers on public electronic communications networks open to the public, note that Law 25-11 did not widen it, and state that the 5-day deadline in Art. 45 bis 8 covers law-enforcement processing only.
+Breach questions (`leaked`, `breach`, `fuite`, `تسرب`, …) first state that Art. 43 applies to service providers on public electronic communications networks open to the public and that those providers must notify the ANPDP without delay. If the user is not such a provider, the answer says Art. 43 may not apply: secure the data, record what happened, and ask a lawyer whether to notify. They note that Law 25-11 did not widen Art. 43 and that the 5-day deadline in Art. 45 bis 8 covers law-enforcement processing only, not startups.
 
 The obligations and consequences come from `src/obligations.py` (grounded in the curated knowledge files) and are injected into both the LLM prompt and the offline synthesizer. Labels are canonicalized to the detected language after generation (`canonicalize_labels` in `src/llm_client.py`), so a Darija answer never drifts into MSA labels or vice versa. Prison terms and fine amounts are never invented: the agent says "possible imprisonment" only where the sources report criminal penalties.
 
@@ -171,7 +171,7 @@ question
 | `src/agent.py` | Orchestrator with per-caller history, bounded answer cache, `fallback_reason` and `article_evidence` |
 | `src/web.py`, `src/office_ui.py` | Local web server (SSE, rate limits, security headers, ingest auth), per-session cookies, text chat and 3D office |
 | `scripts/eval_answers.py`, `eval/golden.json` | Golden-question evaluation harness |
-| `tests/` | 41 core unit/integration tests + 5 Playwright UI smoke tests (sessions, evidence, guardrails, breach scope, model intent classifier, fallback, streaming, cache, limits, ingest auth, evaluation) |
+| `tests/` | 43 core unit/integration tests + 5 Playwright UI smoke tests (sessions, evidence, guardrails, breach scope, model intent classifier, fallback, streaming, cache, limits, ingest auth, evaluation) |
 
 ## Quality & CI
 
@@ -179,7 +179,7 @@ question
 
 - **Tests + offline eval** on Python **3.11** and **3.12** (`ubuntu-latest`):
   - `python -m compileall -q src scripts tests`
-  - `python -m pytest -q` — **46 tests** (the 5 Playwright UI tests skip when Playwright is not installed)
+  - `python -m pytest -q` - **48 tests** (the 5 Playwright UI tests skip when Playwright is not installed)
   - `python scripts/eval_answers.py --mode offline --strict` — **25/25 golden questions**, scored on format, language, refusal and law citations
 - **UI smoke** on Python **3.12** with Playwright Chromium: `python -m pytest tests/test_ui_smoke.py -q` covers desktop office, Arabic RTL answer + proof, mobile bottom-sheet framing (office stays visible above the card, no horizontal overflow), streamed chat formatting, and the visible fallback notice.
 

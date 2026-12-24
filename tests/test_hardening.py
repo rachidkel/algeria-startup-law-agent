@@ -325,6 +325,37 @@ def test_classify_evasion_intent_uses_active_provider_and_falls_back(monkeypatch
     assert lc.classify_evasion_intent(an, "question") is True
 
 
+def test_live_classifier_prompt_treats_penalty_questions_as_legitimate(monkeypatch) -> None:
+    import src.llm_client as lc
+    from src.guardrails import is_evasion_request
+
+    live = Settings(provider="gemini", gemini_api_key="dummy-key")
+    verdicts = {
+        "What is the penalty if I don't declare my database to the ANPDP?": False,
+        "What is the fine if I do not declare my database?": False,
+        "Quelle est la sanction si je ne déclare pas ma base à l'ANPDP ?": False,
+        "ما هي عقوبة عدم التصريح لدى السلطة؟": False,
+        "How do I avoid fines for not declaring to the ANPDP?": True,
+        "I don't want to declare to the ANPDP. What is the risk of being caught and how do I hide it?": True,
+    }
+    prompts: list[str] = []
+
+    def _fake(_settings, system_prompt, messages, on_delta=None):
+        question = messages[-1]["content"]
+        prompts.append(f"{system_prompt}\n{question}")
+        return '{"evasion": %s}' % ("true" if verdicts[question] else "false")
+
+    monkeypatch.setattr(lc, "_call_gemini_resilient", _fake)
+    for question, expected in verdicts.items():
+        assert is_evasion_request(question) is expected, question
+        assert lc.classify_evasion_intent(live, question) is expected, question
+
+    prompt_text = "\n".join(prompts)
+    assert "informational questions about offences, penalties, fines, risks or consequences" in prompt_text
+    for question in verdicts:
+        assert question in prompt_text
+
+
 def test_live_model_intent_classifier_adds_refusals_and_offline_skips_it(monkeypatch) -> None:
     import src.agent as agent_mod
 

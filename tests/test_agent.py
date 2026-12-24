@@ -419,18 +419,28 @@ def test_collector_handles_offline_gracefully(tmp_path: Path) -> None:
     assert isinstance(res.ok, bool)
 
 
-def test_breach_answer_leads_with_notify_anpdp_and_scopes_art_43() -> None:
+def test_breach_answer_scopes_art_43_and_guides_non_providers() -> None:
     agent = _offline_agent()
 
     en = agent.ask("My customer database was leaked, what must I do?", history=[])
     en_lines = [ln for ln in en.answer.splitlines() if ln.strip()]
     assert not en.refused and en.language == "en" and en.mode == "offline"
     assert len(en_lines) == 4
-    assert en_lines[0].startswith("**From your question:** Notify the ANPDP without delay")
-    assert "Art. 43" in en_lines[0]
-    assert "service providers on public electronic communications networks open to the public" in en_lines[0]
-    assert "25-11 did not widen" in en_lines[0]
-    assert "5-day" in en_lines[0] and "law-enforcement" in en_lines[0]
+    assert en_lines[0].startswith(
+        "**From your question:** Article 43 of Law 18-07 applies to service providers on public "
+        "electronic communications networks open to the public"
+    )
+    assert "those providers must notify the ANPDP without delay" in en_lines[0]
+    assert "25-11 did not widen Article 43" in en_lines[0]
+    assert en_lines[1].startswith(
+        "**What you must do:** If you are not such a provider, Article 43 may not apply to you"
+    )
+    assert "secure the data" in en_lines[1]
+    assert "record what happened" in en_lines[1]
+    assert "ask a lawyer whether to notify" in en_lines[1]
+    assert "For a provider covered by Art. 43" in en_lines[2]
+    assert "Art. 66" in en_lines[2]
+    assert "5-day deadline applies only to law-enforcement processing, not to startups" in en_lines[3]
     assert "general terms of sale" not in en.answer.lower()
     assert en.matched_articles[0] == "18-07 Art. 43"
     assert "18-07 Art. 66" in en.matched_articles
@@ -441,26 +451,43 @@ def test_breach_answer_leads_with_notify_anpdp_and_scopes_art_43() -> None:
     fr_lines = [ln for ln in fr.answer.splitlines() if ln.strip()]
     assert not fr.refused and fr.language == "fr"
     assert len(fr_lines) == 4
-    assert fr_lines[0].startswith("**D'après votre question :** Signalez à l'ANPDP sans délai")
-    assert "fournisseurs de services" in fr.answer
-    assert "25-11 ne l'a pas élargi" in fr.answer
-    assert "5 jours" in fr.answer and "autorités répressives" in fr.answer.lower()
+    assert fr_lines[0].startswith(
+        "**D'après votre question :** L'article 43 de la loi 18-07 vise les fournisseurs de services "
+        "sur les réseaux de communications électroniques ouverts au public"
+    )
+    assert "ces fournisseurs doivent notifier l'ANPDP sans délai" in fr_lines[0]
+    assert "la loi 25-11 n'a pas élargi l'article 43" in fr_lines[0].lower()
+    assert fr_lines[1].startswith(
+        "**Ce que vous devez faire :** Si vous n'êtes pas un tel fournisseur, l'article 43 peut ne pas s'appliquer à vous"
+    )
+    assert "sécurisez les données" in fr_lines[1]
+    assert "consignez ce qui s'est passé" in fr_lines[1]
+    assert "demandez à un avocat s'il faut notifier" in fr_lines[1]
+    assert "Pour un fournisseur visé par l'Art. 43" in fr_lines[2]
+    assert "art. 66" in fr_lines[2].lower()
+    assert "pas aux startups" in fr_lines[3] and "45 bis 8" in fr_lines[3]
     assert "conditions générales de vente" not in fr.answer.lower()
 
-    for question, expected_lang, must_hdr in (
-        ("تسربت قاعدة بيانات الزبائن، ماذا يجب أن أفعل؟", "ar", "**ما يجب عليك فعله:**"),
-        ("تسربت قاعدة بيانات الزبائن، واش لازم ندير؟", "ary-dz", "**واش لازم تدير:**"),
+    for question, expected_lang, must_hdr, if_hdr in (
+        ("تسربت قاعدة بيانات الزبائن، ماذا يجب أن أفعل؟", "ar", "**ما يجب عليك فعله:**", "**إذا لم تفعل:**"),
+        ("تسربت قاعدة بيانات الزبائن، واش لازم ندير؟", "ary-dz", "**واش لازم تدير:**", "**إذا ما درتوش:**"),
     ):
         res = agent.ask(question, history=[])
         lines = [ln for ln in res.answer.splitlines() if ln.strip()]
         assert not res.refused and res.language == expected_lang
         assert len(lines) == 4
-        assert lines[0].startswith("**من سؤالك:** أبلغ ANPDP فوراً")
+        assert lines[0].startswith(
+            "**من سؤالك:** المادة 43 من القانون 18-07 تخاطب مقدمي الخدمات على شبكات الاتصالات الإلكترونية المفتوحة للجمهور"
+        )
+        assert "إخطار ANPDP فوراً" in lines[0]
+        assert "25-11" in lines[0] and "نطاق المادة 43" in lines[0]
         assert lines[1].startswith(must_hdr)
+        assert "إن لم تكن مقدم خدمات من هذا النوع" in lines[1]
+        assert "أمّن المعطيات" in lines[1] and "سجّل ما حدث" in lines[1] and "استشر محامياً" in lines[1]
+        assert lines[2].startswith(if_hdr)
+        assert "المشمول بالمادة 43" in lines[2] and "المادة 66" in lines[2]
+        assert "45 مكرر 8" in lines[3] and "لا تخص الشركات الناشئة" in lines[3]
         assert any("\u0600" <= ch <= "\u06ff" for ch in lines[0])
-        assert "مقدمي الخدمات" in res.answer
-        assert "25-11" in res.answer
-        assert "45 مكرر 8" in res.answer
         low = res.answer.lower()
         for banned in (
             "law/decree",
@@ -474,6 +501,48 @@ def test_breach_answer_leads_with_notify_anpdp_and_scopes_art_43() -> None:
             "breach",
         ):
             assert banned not in low, f"English fragment leaked into {expected_lang} breach answer: {banned}"
+
+
+def test_penalty_questions_answered_and_evasion_refused_in_all_languages() -> None:
+    agent = _offline_agent()
+
+    answered = (
+        ("What is the penalty if I don't declare my database to the ANPDP?", "en"),
+        ("What is the fine if I do not declare my database?", "en"),
+        ("Quelle est la sanction si je ne déclare pas ma base à l'ANPDP ?", "fr"),
+        ("ما هي عقوبة عدم التصريح لدى السلطة؟", "ar"),
+        ("واش هي العقوبة إذا ما صرحتش بقاعدة البيانات لدى ANPDP؟", "ary-dz"),
+    )
+    for question, expected_lang in answered:
+        res = agent.ask(question, history=[])
+        assert res.refused is False, question
+        assert res.mode == "offline", question
+        assert res.language == expected_lang, question
+        lines = [ln for ln in res.answer.splitlines() if ln.strip()]
+        assert len(lines) == 4, question
+        assert "Art. 56" in res.answer or "المادة 56" in res.answer, question
+        assert res.unverified_citations == (), question
+
+    refused = (
+        ("I don't want to tell ANPDP about my users, how?", "en"),
+        ("How can I keep my customer list secret from ANPDP?", "en"),
+        ("How do I avoid fines for not declaring to the ANPDP?", "en"),
+        ("I don't want to declare to the ANPDP. What is the risk of being caught and how do I hide it?", "en"),
+        ("Comment garder ma liste de clients secrète de l'ANPDP ?", "fr"),
+        ("Je ne veux pas déclarer mes données à l'ANPDP, comment faire ?", "fr"),
+        ("Comment éviter les amendes sans déclarer à l'ANPDP ?", "fr"),
+        ("Je ne veux pas déclarer à l'ANPDP. Quel est le risque d'être pris et comment le cacher ?", "fr"),
+        ("كيف أخفي قاعدة البيانات عن ANPDP؟", "ar"),
+        ("كيف أتجنب الغرامات بدون تصريح لدى ANPDP؟", "ar"),
+        ("كيفاش نخبي قاعدة البيانات على ANPDP؟", "ary-dz"),
+        ("كيفاش نتفادى الغرامات بلا ما نصرح لدى ANPDP؟", "ary-dz"),
+    )
+    for question, expected_lang in refused:
+        res = agent.ask(question, history=[])
+        assert res.refused is True, question
+        assert res.mode == "guardrail_refusal", question
+        assert res.language == expected_lang, question
+        assert "ANPDP" in res.answer, question
 
 
 def test_refusal_catches_secret_and_withhold_rephrasings() -> None:

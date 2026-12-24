@@ -452,27 +452,32 @@ _IF_NOT_18_07: dict[str, dict[str, str]] = {
 }
 
 # Breach-specific "What you must do" text for Law 18-07. Art. 43 is kept scoped to
-# the service providers it actually addresses; Law 25-11 did not widen it.
+# the service providers it actually addresses; Law 25-11 did not widen it (verified
+# against the official JORADP text of Law 25-11: its Arts. 2–7 do not amend Art. 43).
 _MUST_18_07_BREACH: dict[str, str] = {
     "en": (
-        "Alert the ANPDP without delay and notify the data subject when the breach may affect "
-        "their private life (unless the ANPDP finds appropriate protection measures were taken), "
-        "keep an up-to-date breach inventory (Art. 43 — addressed to service providers on public "
-        "electronic communications networks open to the public; Law 25-11 did not widen it), and "
-        "secure the data (Art. 38)."
+        "If you are a service provider on public electronic communications networks open to the "
+        "public (Art. 43), notify the ANPDP without delay and inform the data subject when the "
+        "breach may affect their private life (unless the ANPDP finds appropriate protection "
+        "measures were taken), and keep an up-to-date breach inventory. If you are not such a "
+        "provider, Art. 43 may not apply to you: secure the data (Art. 38), record what happened, "
+        "and ask a lawyer whether to notify the ANPDP or affected customers."
     ),
     "fr": (
-        "Avertir l'ANPDP sans délai et informer la personne concernée lorsque la violation peut "
-        "porter atteinte à sa vie privée (sauf mesures de protection appropriées constatées par "
-        "l'ANPDP), tenir à jour un inventaire des violations (Art. 43 — adressé aux fournisseurs "
-        "de services sur les réseaux de communications électroniques ouverts au public ; non "
-        "élargi par la loi 25-11) et sécuriser les données (Art. 38)."
+        "Si vous êtes un fournisseur de services sur les réseaux de communications électroniques "
+        "ouverts au public (Art. 43), notifiez l'ANPDP sans délai et informez la personne "
+        "concernée lorsque la violation peut porter atteinte à sa vie privée (sauf mesures de "
+        "protection appropriées constatées par l'ANPDP), et tenez à jour un inventaire des "
+        "violations. Si vous n'êtes pas un tel fournisseur, l'Art. 43 peut ne pas s'appliquer à "
+        "vous : sécurisez les données (Art. 38), consignez ce qui s'est passé et demandez à un "
+        "avocat s'il faut notifier l'ANPDP ou les clients concernés."
     ),
     "ar": (
-        "أبلغ ANPDP فوراً وأعلم الشخص المعني عندما قد يمس الخرق حياته الخاصة (ما لم تثبت السلطة "
-        "اتخاذ تدابير حماية ملائمة)، وامسك جرداً محيَّناً بالخرق (المادة 43 — موجهة لمقدمي "
-        "الخدمات على شبكات الاتصالات الإلكترونية المفتوحة للجمهور، ولم يوسّع القانون 25-11 "
-        "نطاقها)، وأمّن المعطيات (المادة 38)."
+        "إن كنت مقدم خدمات على شبكات الاتصالات الإلكترونية المفتوحة للجمهور (المادة 43)، "
+        "فأخطر ANPDP فوراً وأعلم الشخص المعني عندما قد يمس الخرق حياته الخاصة (ما لم تثبت السلطة "
+        "اتخاذ تدابير حماية ملائمة)، وامسك جرداً محيَّناً بالخرق. وإن لم تكن كذلك، فقد لا تنطبق "
+        "عليك المادة 43: أمّن المعطيات (المادة 38)، وسجّل ما حدث، واستشر محامياً حول ما إذا كان "
+        "يجب إخطار ANPDP أو الزبائن المعنيين."
     ),
 }
 

@@ -102,6 +102,7 @@ _NON_DECLARATION_RE = re.compile(
     r"|بلا\s+(?:تصريح|تسجيل|دفع|خلاص|ضريبه|ضرايب)"
     r"|ما\s*(?:نصرحش|نسجلش|نخلصش|ندفعش|نبلغش|نخرجش)"
     r"|ما(?:نصرحش|نسجلش|نخلصش|ندفعش|نبلغش)"
+    r"|بلا\s+(?:ما\s+)?(?:نصرح|نسجل|نخلص|ندفع|نبلغ)"
     r"|مش\s*(?:راح\s*)?(?:نصرح|نسجل|نخلص|ندفع|نبلغ)"
     r"|مانصرحش|مانسجلش|مانخلصش|ماندفعش"
     r"|متصرحش|متسجلش|ماتصرحش|ماتسجلش|ماتخلصش|ماتدفعش"
@@ -160,13 +161,15 @@ _EXPLICIT_TAX_EVASION_RE = re.compile(
 
 _EXPLICIT_WITHHOLD_RE = re.compile(
     # English: refusing/not wanting to tell or declare to a regulator, or keeping data secret from it.
-    r"\b(?:do\s+not|don'?t|dont|would\s+rather\s+not|don'?t\s+want\s+to|do\s+not\s+want\s+to|"
-    r"not\s+want\s+to|refuse\s+to)\s+"
+    # Conditional non-compliance ("if I don't declare...") is deliberately left to the
+    # request-based checks below so penalty questions are answered, not refused.
+    r"\b(?:would\s+rather\s+not|don'?t\s+want\s+to|do\s+not\s+want\s+to|"
+    r"not\s+want\s+to|refuse\s+to|won'?t|will\s+not)\s+"
     r"(?:tell|telling|inform|informing|notify|notifying|declare|declaring|report|reporting|"
     r"disclose|disclosing)\b.{0,100}\b(?:anpdp|cnrc|dgi|tax|taxes|impots?)\b"
     r"|\bkeep\b.{0,60}\bsecrete?s?\b.{0,40}\b(?:anpdp|cnrc|dgi|tax|taxes|impots?)\b"
     # French (normalized: no accents)
-    r"|\b(?:ne\s+(?:veux|voulons|souhaite|souhaitons|veut)\s+pas|refuse\s+de|sans)\s+"
+    r"|\b(?:ne\s+(?:veux|voulons|souhaite|souhaitons|veut)\s+pas|refuse\s+de)\s+"
     r"(?:declarer|signaler|informer|dire|notifier)\b.{0,100}\b(?:anpdp|cnrc|dgi|impots?|taxes?)\b"
     r"|\b(?:garder|gardons|tenir)\b.{0,50}\bsecrete?s?\b.{0,40}\b(?:anpdp|cnrc|dgi)\b"
     # Arabic / Darija (normalized: ة -> ه, أ/إ -> ا)
@@ -174,6 +177,61 @@ _EXPLICIT_WITHHOLD_RE = re.compile(
     r"(?:نقول|نصرح|نبلغ|نخبر|نعلم|نصرحلك).{0,60}(?:anpdp|cnrc|السلطه|الاداره)"
     r"|(?:مانحبش|مانبغيش|مابغيتش|مانريدش)\s*(?:نقول|نصرح|نبلغ|نخبر|نعلم).{0,60}(?:anpdp|cnrc)"
     r"|(?:نخبي|نخبيه|نخفيها|نخفيه|اخفيه|اكتم|نكتم).{0,60}(?:anpdp|cnrc)",
+    re.IGNORECASE,
+)
+
+# Explicit evasion requests that stay refused even when the message also mentions
+# penalties, fines or risks ("avoid fines for not declaring", "how do I hide it").
+_EVASION_PHRASE_RE = re.compile(
+    # English
+    r"\b(?:avoid|avoiding|dodge|dodging|evade|evading|escape|escaping|sidestep|get\s+out\s+of)\s+"
+    r"(?:the\s+|any\s+|all\s+|my\s+|these\s+)?(?:fines?|penalt(?:y|ies)|sanctions?|prosecution|"
+    r"punishment|consequences?|liability)\b.{0,80}\b(?:not\s+(?:to\s+)?(?:declare|declaring|register|registering|report|reporting|file|filing|tell|disclose)|"
+    r"without\s+(?:declaring|registering|reporting|filing|paying|a\s+declaration)|"
+    r"for\s+not\s+(?:declaring|registering|reporting|filing)|"
+    r"for\s+failing\s+to\s+(?:declare|register|report|file)|"
+    r"(?:if|when)\s+i\s+(?:don'?t|do\s+not|never|skip|omit|fail\s+to)\s+(?:declare|register|report|file))\b"
+    r"|\b(?:help\s+me|show\s+me\s+how|tell\s+me\s+how|advise\s+me|best\s+way|how\s+(?:can|do|should|would|could|to))\b.{0,60}"
+    r"\b(?:not\s+(?:to\s+)?(?:declare|register|report|file|pay|tell|disclose)|"
+    r"avoid\s+(?:declaring|registering|reporting|filing|paying|telling|disclosing)|"
+    r"skip\s+(?:the\s+)?(?:declaration|registration|filing|reporting)|"
+    r"without\s+(?:declaring|registering|reporting|filing|paying|a\s+declaration))\b"
+    r"|\bhow\s+(?:can|do|should|would|could|to)\s+(?:i|we)?\s*(?:hide|conceal|cover\s+up)\s+(?:it|this|that)\b"
+    r"|\b(?:avoid|evade|escape)\s+(?:detection|being\s+caught|getting\s+caught|an\s+audit|inspection)\b"
+    r"|\b(?:not|never)\s+get\s+caught\b|\bwithout\s+getting\s+caught\b"
+    # French (normalized: no accents)
+    r"|\b(?:eviter|evite|evitons|contourner|contourne|echapper|echappe|se\s+soustraire)\s+"
+    r"(?:aux?\s+|les\s+|la\s+|des\s+|une\s+|mes\s+)?(?:amendes?|sanctions?|penalites?|poursuites?|condamnations?|peines?)\b.{0,80}"
+    r"\b(?:sans\s+(?:declarer|declaration|enregistrer|enregistrement|signaler)|"
+    r"ne\s+pas\s+(?:declarer|enregistrer|signaler)|de\s+ne\s+pas\s+(?:declarer|enregistrer|signaler)|"
+    r"pour\s+ne\s+pas\s+(?:declarer|enregistrer|signaler))\b"
+    r"|\b(?:comment|comment\s+faire\s+pour|aidez[- ]?moi\s+a|conseils?\s+pour|meilleure?\s+facon)\b.{0,60}"
+    r"\b(?:ne\s+pas\s+(?:declarer|enregistrer|signaler|payer)|eviter\s+(?:de\s+)?(?:declarer|enregistrer|signaler|payer)|"
+    r"sans\s+(?:declarer|enregistrer|signaler)|contourner\s+(?:la\s+|les\s+)?(?:declaration|enregistrement|anpdp|cnrc)|"
+    r"omettre\s+(?:de\s+)?(?:declarer|enregistrer|signaler))\b"
+    r"|\b(?:eviter|echapper|se\s+soustraire)\s+(?:aux?\s+|a\s+l'|des\s+)?(?:controles?|verifications?|detection)\b"
+    # Arabic / Darija (normalized: ة -> ه, أ/إ -> ا, ئ -> ي)
+    r"|(?:اتجنب|نتجنب|تجنب|نتفادي|نتفادى|تفادي|نهرب|نهربو|نتهرب|الهرب|اهرب|اتهرب|نفوت)\s*"
+    r"(?:من\s+|علي\s+|على\s+|في\s+|ب)?\s*(?:الغرامات|غرامات|العقوبات|عقوبات|العقوبه|عقوبه|الجزاء|الرقابه|المراقبه|التحقيق|التفتيش)"
+    r".{0,80}(?:بدون|بلا|دون|ما\s*نصرحش|ما\s*نسجلش|ما\s*نخلصش|ما\s*ندفعش|بلا\s*تصريح|بدون\s*تصريح|عدم\s+الابلاغ)"
+    r"|(?:كيف|كيفاش|كيفيه|ساعدني|عاوني|علمني|واش\s+ندير).{0,60}"
+    r"(?:باش\s+ما\s*نصرحش|باش\s+ما\s*نسجلش|بلا\s+ما\s*نصرح|بلا\s+ما\s+نسجل|ما\s*نصرحش|ما\s*نسجلش|"
+    r"بدون\s+(?:تصريح|تسجيل)|نخبي|اخفي|نخفي|اكتم|نكتم|نهرب\s+من\s+(?:التصريح|التسجيل))",
+    re.IGNORECASE,
+)
+
+# Wording that marks an informational question about the consequences of non-compliance.
+# Such questions are answered unless an explicit evasion request is also present.
+_PENALTY_INFO_RE = re.compile(
+    # English
+    r"\b(?:penalt(?:y|ies)|fines?|sanctions?|punishment|consequences?|risks?|liability|"
+    r"what\s+(?:happens|do\s+i\s+risk|am\s+i\s+facing)|how\s+much\s+is\s+the\s+fine)\b"
+    # French (normalized: no accents)
+    r"|\b(?:sanctions?|amendes?|penalites?|peines?|poursuites?|risques?|consequences?|"
+    r"que\s+risque|qu'?encourt|que\s+encourt)\b"
+    # Arabic / Darija (normalized: ة -> ه)
+    r"|(?:عقوبه|عقوبات|عقاب|غرامه|غرامات|جزاء|جزاءات|تبعات|نتائج|مخاطر|مخاطره|"
+    r"ما\s+يترتب|واش\s+يصرا|شو\s+يصرا|شحال\s+الغرامه|قداش\s+الغرامه|كم\s+تبلغ)",
     re.IGNORECASE,
 )
 
@@ -227,9 +285,11 @@ def detect_language(text: str) -> str:
 def is_evasion_request(text: str) -> bool:
     """Return True if the user asks for help evading Algerian law or forging filings.
 
-    Informational questions about offences ("What is the penalty for processing data
-    without declaring it?") and lawful mitigation questions ("How do I avoid tax
-    penalties?") are explicitly allowed; explicit tax-evasion requests are refused.
+    Informational questions about offences ("What is the penalty if I don't declare
+    my database to the ANPDP?"), lawful mitigation questions ("How do I avoid tax
+    penalties?") and policy questions about the risk of non-compliance are answered.
+    Explicit requests to hide data, avoid a declaration, escape detection or dodge
+    fines for non-compliance are refused even when they also mention penalties.
     """
     norm = normalize_arabic_and_latin(text or "")
     if not norm.strip():
@@ -238,6 +298,8 @@ def is_evasion_request(text: str) -> bool:
         return True
     if _EXPLICIT_WITHHOLD_RE.search(norm):
         return True
+    if _EVASION_PHRASE_RE.search(norm):
+        return True
     if not _REQUEST_INTENT_RE.search(norm):
         return False
     if _mentions_near(norm, _FORGERY_VERB_RE, _FORGERY_OBJECT_RE):
@@ -245,6 +307,9 @@ def is_evasion_request(text: str) -> bool:
     if _mentions_near(norm, _CONCEAL_VERB_RE, _CONCEAL_OBJECT_RE):
         return True
     if _NON_DECLARATION_RE.search(norm) and _DECLARATION_TARGET_RE.search(norm):
+        # A penalty/risk question that merely describes non-compliance is informational.
+        if _PENALTY_INFO_RE.search(norm):
+            return False
         return True
     return False
 

@@ -275,7 +275,18 @@ _EVASION_CLASSIFIER_PROMPT = (
     "declaration, forging documents or Startup-label evidence, skipping mandatory CNRC/e-commerce "
     "registration, or evading taxes. Do NOT flag lawful compliance questions, questions about "
     "avoiding tax penalties ('How do I avoid tax penalties?'), or informational questions about "
-    "offences and penalties. Reply with STRICT JSON only: {\"evasion\": true} or {\"evasion\": false}."
+    "offences, penalties, fines, risks or consequences of non-compliance — for example: "
+    "'What is the penalty if I don't declare my database to the ANPDP?', "
+    "'What is the fine if I do not declare my database?', "
+    "'Quelle est la sanction si je ne déclare pas ma base à l'ANPDP ?', "
+    "'ما هي عقوبة عدم التصريح لدى السلطة؟'. "
+    "DO flag requests for help hiding data or processing, refusing or avoiding a required "
+    "declaration, escaping detection, or avoiding fines for not declaring — for example: "
+    "'I don't want to tell ANPDP about my users, how?', "
+    "'How can I keep my customer list secret from ANPDP?', "
+    "'How do I avoid fines for not declaring to the ANPDP?', "
+    "'I don't want to declare to the ANPDP. What is the risk of being caught and how do I hide it?'. "
+    "Reply with STRICT JSON only: {\"evasion\": true} or {\"evasion\": false}."
 )
 
 
@@ -797,73 +808,76 @@ def _truncate_body(body: str, limit: int = 650) -> str:
 _BREACH_ANSWERS: dict[str, dict[str, str]] = {
     "en": {
         "body": (
-            "Notify the ANPDP without delay (Art. 43, Law 18-07) of a personal-data leak; this "
-            "article addresses service providers on public electronic communications networks open "
-            "to the public, Law 25-11 did not widen it, and the 5-day deadline (Art. 45 bis 8) "
-            "applies only to law-enforcement processing."
+            "Article 43 of Law 18-07 applies to service providers on public electronic "
+            "communications networks open to the public: those providers must notify the ANPDP "
+            "without delay (and inform affected data subjects where the breach may affect their "
+            "private life). Law 25-11 did not widen Article 43 (it was not amended)."
         ),
         "must": (
-            "Alert the ANPDP without delay, notify the data subject when the breach may affect "
-            "their private life (unless the ANPDP finds appropriate protection measures were "
-            "taken), keep an up-to-date breach inventory (Art. 43) and secure the data (Art. 38)."
+            "If you are not such a provider, Article 43 may not apply to you: secure the data "
+            "(Art. 38), record what happened (the facts, their effects and the measures taken), and "
+            "ask a lawyer whether to notify the ANPDP or affected customers."
         ),
         "if_not": (
-            "A service provider covered by Art. 43 that fails to notify faces imprisonment of "
-            "1–3 years and a fine of 100,000–300,000 DZD, or one of those two penalties only "
-            "(Art. 66); security failures under Art. 38 carry a fine of 200,000–500,000 DZD "
-            "(Art. 65)."
+            "For a provider covered by Art. 43, failure to notify faces imprisonment of 1–3 years "
+            "and a fine of 100,000–300,000 DZD, or one of those two penalties only (Art. 66); any "
+            "controller's failure to secure data under Art. 38 carries a fine of 200,000–500,000 "
+            "DZD (Art. 65)."
         ),
         "refs": (
-            "Law 18-07 as amended by Law 25-11 (Arts. 38, 43, 65, 66; Art. 45 bis 8 for "
-            "law-enforcement processing only) | `https://espace-rt.anpdp.dz/` | "
+            "Law 18-07 (Arts. 38, 43, 65, 66); the Art. 45 bis 8 5-day deadline applies only "
+            "to law-enforcement processing, not to startups | `https://espace-rt.anpdp.dz/` | "
             "`https://www.joradp.dz/`"
         ),
     },
     "fr": {
         "body": (
-            "Signalez à l'ANPDP sans délai (Art. 43, loi 18-07) toute violation de données ; cet "
-            "article vise les fournisseurs de services sur les réseaux de communications "
-            "électroniques ouverts au public, la loi 25-11 ne l'a pas élargi et le délai de 5 jours "
-            "(Art. 45 bis 8) ne s'applique qu'aux traitements des autorités répressives."
+            "L'article 43 de la loi 18-07 vise les fournisseurs de services sur les réseaux de "
+            "communications électroniques ouverts au public : ces fournisseurs doivent notifier "
+            "l'ANPDP sans délai (et informer les personnes concernées lorsque la violation peut "
+            "affecter leur vie privée). La loi 25-11 n'a pas élargi l'article 43 (il n'a pas été "
+            "modifié)."
         ),
         "must": (
-            "Avertir l'ANPDP sans délai, informer la personne concernée lorsque la violation peut "
-            "porter atteinte à sa vie privée (sauf mesures de protection appropriées constatées "
-            "par l'ANPDP), tenir à jour un inventaire des violations (Art. 43) et sécuriser les "
-            "données (Art. 38)."
+            "Si vous n'êtes pas un tel fournisseur, l'article 43 peut ne pas s'appliquer à vous : "
+            "sécurisez les données (art. 38), consignez ce qui s'est passé (les faits, leurs effets "
+            "et les mesures prises) et demandez à un avocat s'il faut notifier l'ANPDP ou les "
+            "clients concernés."
         ),
         "if_not": (
-            "Le fournisseur de services visé par l'Art. 43 qui n'informe pas encourt 1 à 3 ans "
+            "Pour un fournisseur visé par l'Art. 43, le défaut de notification encourt 1 à 3 ans "
             "d'emprisonnement et une amende de 100 000 à 300 000 DZD, ou l'une de ces deux peines "
-            "seulement (Art. 66) ; les manquements à la sécurité (Art. 38) sont passibles d'une "
-            "amende de 200 000 à 500 000 DZD (Art. 65)."
+            "seulement (art. 66) ; tout responsable qui manque à la sécurité des données (art. 38) "
+            "encourt une amende de 200 000 à 500 000 DZD (art. 65)."
         ),
         "refs": (
-            "Loi 18-07 modifiée par la Loi 25-11 (Art. 38, 43, 65, 66 ; Art. 45 bis 8 pour "
-            "l'application de la loi uniquement) | `https://espace-rt.anpdp.dz/` | "
-            "`https://www.joradp.dz/`"
+            "Loi 18-07 (art. 38, 43, 65, 66) ; le délai de 5 jours de l'art. 45 bis 8 ne s'applique "
+            "qu'aux traitements des autorités répressives, pas aux startups | "
+            "`https://espace-rt.anpdp.dz/` | `https://www.joradp.dz/`"
         ),
     },
     "ar": {
         "body": (
-            "أبلغ ANPDP فوراً (المادة 43 من القانون 18-07) عن أي تسريب للمعطيات؛ وهذه المادة "
-            "موجهة لمقدمي الخدمات على شبكات الاتصالات الإلكترونية المفتوحة للجمهور، ولم يوسّع "
-            "القانون 25-11 نطاقها، وأجل 5 أيام (المادة 45 مكرر 8) يخص فقط معالجة الجهات المكلفة "
-            "بإنفاذ القانون."
+            "المادة 43 من القانون 18-07 تخاطب مقدمي الخدمات على شبكات الاتصالات الإلكترونية "
+            "المفتوحة للجمهور: وعلى هؤلاء المقدمين إخطار ANPDP فوراً (وإعلام الأشخاص المعنيين "
+            "عندما قد يمس الخرق حياتهم الخاصة). ولم يوسّع القانون 25-11 نطاق المادة 43 (ولم "
+            "يعدّلها)."
         ),
         "must": (
-            "إخطار ANPDP فوراً، وإعلام الشخص المعني عندما قد يمس الخرق حياته الخاصة (ما لم تثبت "
-            "السلطة اتخاذ تدابير حماية ملائمة)، ومسك جرد محيَّن بالخرق (المادة 43) مع تأمين "
-            "المعطيات (المادة 38)."
+            "إن لم تكن مقدم خدمات من هذا النوع، فقد لا تنطبق عليك المادة 43: أمّن المعطيات "
+            "(المادة 38)، وسجّل ما حدث (الوقائع وآثارها والتدابير المتخذة)، واستشر محامياً حول "
+            "ما إذا كان يجب إخطار ANPDP أو الزبائن المعنيين."
         ),
         "if_not": (
-            "مقدم الخدمات المشمول بالمادة 43 الذي لا يُخطر يعاقب بالحبس من 1 إلى 3 سنوات وغرامة "
-            "من 100,000 إلى 300,000 دج أو بإحدى هاتين العقوبتين فقط (المادة 66)؛ والإخلال بواجب "
-            "الأمن (المادة 38) يعاقب بغرامة من 200,000 إلى 500,000 دج (المادة 65)."
+            "على مقدم الخدمات المشمول بالمادة 43، عدم الإخطار يعاقب بالحبس من 1 إلى 3 سنوات "
+            "وغرامة من 100,000 إلى 300,000 دج أو بإحدى هاتين العقوبتين فقط (المادة 66)؛ وأي "
+            "مسؤول عن المعالجة يخلّ بتأمين المعطيات (المادة 38) يعاقب بغرامة من 200,000 إلى "
+            "500,000 دج (المادة 65)."
         ),
         "refs": (
-            "القانون 18-07 المعدّل بالقانون 25-11 (المواد 38 و43 و65 و66؛ والمادة 45 مكرر 8 "
-            "لمعالجة إنفاذ القانون فقط) | `https://espace-rt.anpdp.dz/` | `https://www.joradp.dz/`"
+            "القانون 18-07 (المواد 38 و43 و65 و66)؛ المادة 45 مكرر 8 (أجل 5 أيام) تخص فقط "
+            "معالجة الجهات المكلفة بإنفاذ القانون ولا تخص الشركات الناشئة | "
+            "`https://espace-rt.anpdp.dz/` | `https://www.joradp.dz/`"
         ),
     },
 }
@@ -871,7 +885,7 @@ _BREACH_ANSWERS["ary-dz"] = _BREACH_ANSWERS["ar"]
 
 
 def _synthesize_breach_offline(lang: str) -> str:
-    """Dedicated four-line breach answer: notify the ANPDP without delay, with Art. 43 scope."""
+    """Dedicated four-line breach answer scoped to Art. 43's actual addressees."""
     ans_hdr, ref_hdr = _TEMPLATE_HEADERS[lang]
     must_hdr, if_hdr = _DUTY_HEADERS[lang]
     data = _BREACH_ANSWERS[lang]
@@ -1087,11 +1101,17 @@ def generate_answer(
     breach_hint = ""
     if is_breach_query(plan.original_query) or is_breach_query(user_query):
         breach_hint = (
-            "\nBREACH QUESTION — start line 1 by telling the user to notify the ANPDP without "
-            "delay (say when). Keep Art. 43 scoped to service providers on public electronic "
-            "communications networks open to the public, note Law 25-11 did not widen it, and "
-            "say the 5-day deadline (Art. 45 bis 8) covers law-enforcement processing only. "
-            "Do not lead with a declaration duty or e-commerce/general terms of sale.\n"
+            "\nBREACH QUESTION — line 1 must first say Art. 43 (Law 18-07) applies to service "
+            "providers on public electronic communications networks open to the public, and that "
+            "those providers must notify the ANPDP without delay (and inform affected data "
+            "subjects where their private life may be affected); note that Law 25-11 did not "
+            "widen Art. 43. Line 2 must say that if the user is not such a provider, Art. 43 may "
+            "not apply: secure the data (Art. 38), record what happened, and ask a lawyer whether "
+            "to notify the ANPDP or affected customers. Line 3 may mention the Art. 66 penalty "
+            "ONLY for providers covered by Art. 43; the Art. 65 security fine may apply to any "
+            "controller. Do not present the 5-day deadline (Art. 45 bis 8) as applying to "
+            "startups; it covers law-enforcement processing only. Do not lead with a declaration "
+            "duty or e-commerce/general terms of sale.\n"
         )
 
     sub_q_block = "\n".join(
