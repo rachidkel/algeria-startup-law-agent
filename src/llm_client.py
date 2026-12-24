@@ -12,7 +12,7 @@ from typing import Callable
 from .article_store import LegalArticle
 from .config import Settings
 from .kb_loader import LegalChunk
-from .obligations import Duty, select_duties
+from .obligations import Duty, TOPIC_DUTIES, select_duties
 from .query_planner import QueryPlan, is_breach_query
 from .retriever import RetrievalResult, tokenize
 from .verifier import _split_sentences
@@ -907,6 +907,81 @@ def _synthesize_breach_offline(lang: str) -> str:
     return "\n".join(lines)
 
 
+def _join_unique(values: list[str], sep: str) -> str:
+    unique: list[str] = []
+    for value in values:
+        value = (value or "").strip()
+        if value and value not in unique:
+            unique.append(value)
+    return sep.join(unique)
+
+
+def _join_directs(directs: list[str], is_ar: bool) -> str:
+    """Join one direct sentence per topic into one readable direct-answer line."""
+    clean: list[str] = []
+    for value in directs:
+        value = re.sub(r"\s+", " ", (value or "").strip())
+        if value and value not in clean:
+            clean.append(value)
+    if not clean:
+        return ""
+    if len(clean) == 1:
+        return clean[0]
+    sep = "؛ " if is_ar else "; "
+    parts: list[str] = []
+    for value in clean:
+        if value.endswith("."):
+            value = value[:-1]
+        parts.append(value)
+    return f"{sep.join(parts)}."
+
+
+def _custom_chunk_answer(
+    lang: str,
+    plan: QueryPlan,
+    chunk: LegalChunk,
+    duties: list[Duty],
+) -> str:
+    """Controlled four-line answer grounded in a runtime-ingested custom document."""
+    ans_hdr, ref_hdr = _TEMPLATE_HEADERS[lang]
+    must_hdr, if_hdr = _DUTY_HEADERS[lang]
+    is_ar = lang in ("ar", "ary-dz")
+
+    direct = _pick_complete_sentences(chunk.content, plan.original_query, max_sentences=2)
+    if is_ar and direct and not _has_arabic(direct):
+        direct = ""
+    if not direct:
+        direct = next(
+            (d.direct_text(lang) for d in duties if d.direct_text(lang)),
+            "",
+        )
+    if not direct:
+        direct = TOPIC_DUTIES["generic"].direct_text(lang)
+
+    musts = [d.text(lang)[0] for d in duties]
+    if_nots = [d.text(lang)[1] for d in duties]
+    refs: list[str] = [d.refs_text(lang) for d in duties]
+    for raw in chunk.legal_texts:
+        if is_ar:
+            localized = _localized_law_label(raw)
+            if _has_arabic(localized):
+                refs.append(localized)
+        else:
+            refs.append(raw)
+
+    must_text = _join_unique(musts, " ") or TOPIC_DUTIES["generic"].text(lang)[0]
+    if_text = _join_unique(if_nots, " ") or TOPIC_DUTIES["generic"].text(lang)[1]
+    refs_text = _join_unique(refs, " | ") or TOPIC_DUTIES["generic"].refs_text(lang)
+    return "\n".join(
+        [
+            f"**{ans_hdr}** {direct}",
+            f"**{must_hdr}** {must_text}",
+            f"**{if_hdr}** {if_text}",
+            f"**{ref_hdr}** {refs_text}",
+        ]
+    )
+
+
 def _synthesize_offline(
     lang: str,
     plan: QueryPlan,
@@ -914,165 +989,46 @@ def _synthesize_offline(
     matched_articles: list[LegalArticle],
     intake_questions: list[str],
 ) -> str:
-    """Ultra-short two-part answer: direct reply + exact source."""
+    """Strict four-line grounded answer built from topic duties (never raw article paste)."""
     ans_hdr, ref_hdr = _TEMPLATE_HEADERS[lang]
+    must_hdr, if_hdr = _DUTY_HEADERS[lang]
     is_ar = lang in ("ar", "ary-dz")
 
     if is_breach_query(plan.original_query):
         return _synthesize_breach_offline(lang)
 
-    not_found = {
-        "ar": "لم أجد نصاً مطابقاً في القاعدة الحالية.",
-        "ary-dz": "ما لقيتش نص مطابق في القاعدة الحالية.",
-        "fr": "Aucune disposition exacte trouvée dans la base locale.",
-        "en": "I could not find an exact match in the local knowledge base.",
-    }[lang]
-    fallback_refs = "`startup.dz` | `anpdp.dz` | `sidjilcom.cnrc.dz` | `joradp.dz`"
+    duties = select_duties(plan, matched_articles, limit=5)
+    if not duties:
+        duties = [TOPIC_DUTIES["generic"]]
 
     ordered = _prefer_lang_order(results, lang)
     if is_ar:
-        # Arabic/Darija offline answers are Arabic-only: never borrow an English chunk or article body.
+        # Arabic/Darija offline answers are Arabic-only: never borrow an English chunk.
         ordered = [r for r in ordered if _has_arabic(r.chunk.content)]
-        matched_articles = [a for a in matched_articles if (a.body_ar or "").strip()]
 
-    if not ordered and not matched_articles:
-        return f"**{ans_hdr}** {not_found}\n\n**{ref_hdr}** {fallback_refs}"
+    # Runtime-ingested custom documents take precedence over generic topic answers.
+    for res in ordered[:2]:
+        if res.chunk.doc_id.startswith("custom_"):
+            return _custom_chunk_answer(lang, plan, res.chunk, duties)
 
-    parts: list[str] = []
-    refs: list[str] = []
-    portals: list[str] = []
+    directs = [d.direct_text(lang) for d in duties]
+    musts = [d.text(lang)[0] for d in duties]
+    if_nots = [d.text(lang)[1] for d in duties]
+    refs = [d.refs_text(lang) for d in duties]
 
-    def _add_ref(label: str = "", portal: str = "") -> None:
-        if label and label not in refs:
-            refs.append(label)
-        if portal and portal not in portals:
-            portals.append(portal)
+    direct_text = _join_directs(directs, is_ar) or TOPIC_DUTIES["generic"].direct_text(lang)
+    must_text = _join_unique(musts, " ") or TOPIC_DUTIES["generic"].text(lang)[0]
+    if_text = _join_unique(if_nots, " ") or TOPIC_DUTIES["generic"].text(lang)[1]
+    refs_text = _join_unique(refs, " | ") or TOPIC_DUTIES["generic"].refs_text(lang)
 
-    def _article_ref(art: LegalArticle) -> str:
-        if is_ar:
-            return _arabic_article_label(art)
-        return f"Law/Decree {art.law_code} (Art. {art.article})"
-
-    def _chunk_ref(chunk: LegalChunk) -> str:
-        raw = chunk.legal_texts[0] if chunk.legal_texts else ""
-        if not is_ar:
-            return raw
-        label = _localized_law_label(raw)
-        return label if _has_arabic(label) else ""
-
-    used_ids: set[str] = set()
-
-    if plan.is_complex and len(plan.sub_queries) >= 2:
-        covered_domains: set[str] = set()
-        covered_article_laws: set[str] = set()
-        for sq in plan.sub_queries[:3]:
-            sq_domains = set(sq.domains)
-            if sq_domains and sq_domains <= covered_domains:
-                continue
-            best = _best_chunk_for_subquery(sq.text, sq.domains, ordered, used_ids, lang)
-            if best is None:
-                continue
-            covered_domains |= sq_domains
-            used_ids.add(best.chunk.chunk_id)
-            short = _pick_complete_sentences(best.chunk.content, plan.original_query, max_sentences=1)
-            if is_ar and short and not _has_arabic(short):
-                short = ""
-            _add_ref(_chunk_ref(best.chunk))
-            for p in best.chunk.official_portals[:1]:
-                _add_ref("", p)
-            if is_ar:
-                # If a directly matched article answers this sub-question more
-                # precisely than the generic knowledge chunk (e.g. the SAS law),
-                # prefer its sentence so it is not crowded out by truncation.
-                sq_terms = set(tokenize(sq.text, expand=True)) - _STOP_TERMS
-                best_score = len(sq_terms & (set(tokenize(short, expand=True)) - _STOP_TERMS))
-                chosen_art = None
-                chosen_sent = ""
-                for art in matched_articles[:4]:
-                    if art.law_code in covered_article_laws:
-                        continue
-                    cand = _pick_complete_sentences(art.body_ar, sq.text, max_sentences=1)
-                    if not cand or not _has_arabic(cand):
-                        continue
-                    score = len(sq_terms & (set(tokenize(cand, expand=True)) - _STOP_TERMS))
-                    if score > best_score:
-                        chosen_art, chosen_sent, best_score = art, cand, score
-                if chosen_art is not None:
-                    covered_article_laws.add(chosen_art.law_code)
-                    short = chosen_sent
-                    _add_ref(_article_ref(chosen_art), chosen_art.portal)
-            if short:
-                parts.append(short)
-        for art in matched_articles[:4]:
-            if is_ar and art.law_code not in covered_article_laws and art.law_code not in " ".join(parts) and art.law_code not in " ".join(refs):
-                # Make sure the directly matched law (e.g. the SAS law) is actually explained.
-                short = _pick_complete_sentences(art.body_ar, plan.original_query, max_sentences=1)
-                if short and _has_arabic(short):
-                    parts.append(short)
-            _add_ref(_article_ref(art), art.portal)
-    else:
-        # Simple / direct question: 1-2 exact article sentences, then one supporting sentence.
-        if matched_articles:
-            for art in matched_articles[:2]:
-                text = art.body_ar if is_ar else art.body_en
-                if text:
-                    parts.append(text.strip())
-                _add_ref(_article_ref(art), art.portal)
-
-        if ordered:
-            top_chunk = ordered[0].chunk
-            extra = ""
-            if top_chunk.doc_id.startswith("custom_"):
-                # Runtime-ingested custom documents outrank curated context.
-                extra = _pick_complete_sentences(top_chunk.content, plan.original_query, max_sentences=1)
-                if is_ar and extra and not _has_arabic(extra):
-                    extra = ""
-                if extra:
-                    parts.insert(0, extra)
-            else:
-                preferred_docs = set(plan.all_domains)
-                if is_ar:
-                    preferred_docs |= {
-                        doc_id
-                        for doc_id, doms in _AR_DOC_DOMAINS.items()
-                        if doms & set(plan.all_domains)
-                    }
-                extra = _best_extra_sentence(
-                    plan.original_query,
-                    ordered,
-                    is_ar,
-                    parts,
-                    preferred_docs=preferred_docs,
-                )
-                if extra and extra not in parts:
-                    parts.insert(min(1, len(parts)), extra)
-            for t in top_chunk.legal_texts[:2]:
-                if is_ar:
-                    _add_ref(_localized_law_label(t) if _has_arabic(_localized_law_label(t)) else "")
-                else:
-                    _add_ref(t)
-            for p in top_chunk.official_portals[:2]:
-                _add_ref("", p)
-
-    body = re.sub(r"\s+", " ", " ".join(p.strip() for p in parts if p.strip())).strip()
-    if not body:
-        body = not_found
-    body = _truncate_body(body)
-
-    ref_parts = refs[:3]
-    if portals:
-        ref_parts.append(" | ".join(f"`{p}`" for p in portals[:1]))
-    if not ref_parts:
-        ref_parts = [fallback_refs]
-
-    duty_limit = 2 if (plan.is_complex and len(plan.sub_queries) >= 3) else 1
-    duties = select_duties(plan, matched_articles, limit=duty_limit)
-    lines = [f"**{ans_hdr}** {body}", *_duty_lines(duties, lang)]
-    if intake_questions:
-        lines.append(f"\n**{_SCOPE_HEADERS[lang]}** " + " ".join(intake_questions[:2]))
-    lines.append(f"\n**{ref_hdr}** " + " — ".join(ref_parts))
-
-    return "\n".join(lines)
+    return "\n".join(
+        [
+            f"**{ans_hdr}** {direct_text}",
+            f"**{must_hdr}** {must_text}",
+            f"**{if_hdr}** {if_text}",
+            f"**{ref_hdr}** {refs_text}",
+        ]
+    )
 
 
 def generate_answer(
@@ -1132,8 +1088,7 @@ def generate_answer(
     )
     interactions_block = "\n".join(f"- {it}" for it in plan.interactions) or "None flagged."
 
-    duty_limit = 2 if (plan.is_complex and len(plan.sub_queries) >= 3) else 1
-    duties = select_duties(plan, matched_articles, limit=duty_limit)
+    duties = select_duties(plan, matched_articles, limit=5)
     duties_block = "\n".join(
         f"- Law {d.law_code}: WHAT YOU MUST DO: {d.text(lang)[0]} | IF YOU DON'T: {d.text(lang)[1]}"
         for d in duties

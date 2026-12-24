@@ -9,7 +9,8 @@ electronic communications networks open to the public.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+import re
+from dataclasses import dataclass, field
 
 from .arabic_nlp import normalize_arabic_and_latin
 from .article_store import LegalArticle
@@ -26,10 +27,31 @@ class Duty:
     law_code: str
     must: dict[str, str]
     if_not: dict[str, str]
+    direct: dict[str, str] = field(default_factory=dict)
+    refs: dict[str, str] = field(default_factory=dict)
+    topic: str = ""
+    articles: tuple[tuple[str, str], ...] = ()
+    portals: tuple[str, ...] = ()
+
+    @staticmethod
+    def _key(mapping: dict[str, str], lang: Lang) -> str:
+        if lang in mapping:
+            return lang
+        return "ar" if lang == "ary-dz" and "ar" in mapping else "en"
 
     def text(self, lang: Lang) -> tuple[str, str]:
-        key = lang if lang in self.must else ("ar" if lang == "ary-dz" else "en")
+        key = self._key(self.must, lang)
         return self.must[key], self.if_not[key]
+
+    def direct_text(self, lang: Lang) -> str:
+        if not self.direct:
+            return ""
+        return self.direct[self._key(self.direct, lang)]
+
+    def refs_text(self, lang: Lang) -> str:
+        if not self.refs:
+            return ""
+        return self.refs[self._key(self.refs, lang)]
 
 
 DUTIES: dict[str, Duty] = {
@@ -514,104 +536,820 @@ _MUST_18_07_BREACH: dict[str, str] = {
     ),
 }
 
-# Normalized keyword sets used to pick the tailored 18-07 consequence (order matters).
-_TRANSFER_KEYWORDS = (
+def _tri(en: str, fr: str, ar: str) -> dict[str, str]:
+    """Build a three-language mapping; Arabic also serves Algerian Darija."""
+    return {"en": en, "fr": fr, "ar": ar}
+
+
+_DATA_DECLARE_MUST = _tri(
+    "Declare the processing to the ANPDP on espace-rt.anpdp.dz before starting and keep the receipt "
+    "(Arts. 12–13), designate a data protection officer (DPO) and send their contact details to the "
+    "ANPDP (Art. 41 bis), keep a processing register (Art. 41 bis 2) and an automated operations log "
+    "(Art. 41 bis 3), get explicit consent (Art. 7), and apply appropriate security measures (Art. 38).",
+    "Déclarez le traitement à l'ANPDP sur espace-rt.anpdp.dz avant de commencer et conservez le "
+    "récépissé (Art. 12-13), désignez un délégué à la protection des données (DPO) et communiquez ses "
+    "coordonnées à l'ANPDP (Art. 41 bis), tenez un registre des activités de traitement "
+    "(Art. 41 bis 2) et un carnet automatisé des opérations de traitement (Art. 41 bis 3), recueillez "
+    "le consentement explicite (Art. 7) et appliquez des mesures de sécurité appropriées (Art. 38).",
+    "يجب التصريح بالمعالجة لدى ANPDP عبر espace-rt.anpdp.dz قبل البدء والحفاظ على الوصل "
+    "(المادتان 12-13)، وتعيين مندوب لحماية المعطيات وإبلاغ ANPDP بمعلومات الاتصال به "
+    "(المادة 41 مكرر)، ومسك سجل أنشطة المعالجة (المادة 41 مكرر 2) وسجل آلي لعمليات المعالجة "
+    "(المادة 41 مكرر 3)، والحصول على موافقة صريحة (المادة 7)، واتخاذ تدابير أمنية ملائمة "
+    "(المادة 38).",
+)
+
+_DATA_PENALTY_IF = _tri(
+    "Imprisonment of 2–5 years and a fine of 200,000–500,000 DZD for processing without prior "
+    "declaration or authorization (Art. 56); 1–3 years and 100,000–300,000 DZD for processing "
+    "without consent (Art. 55); a 200,000–500,000 DZD fine for security or retention breaches "
+    "(Art. 65). Law 25-11 states no specific penalty for failing to designate a DPO or keep the "
+    "processing register or automated operations log.",
+    "Emprisonnement de 2 à 5 ans et amende de 200 000 à 500 000 DZD pour traitement sans déclaration "
+    "ou autorisation préalable (Art. 56) ; 1 à 3 ans et 100 000 à 300 000 DZD pour traitement sans "
+    "consentement (Art. 55) ; amende de 200 000 à 500 000 DZD pour manquement aux obligations de "
+    "sécurité ou de conservation (Art. 65). La loi 25-11 ne prévoit aucune peine spécifique en cas de "
+    "défaut de désignation d'un DPO ou de tenue du registre de traitement ou du carnet automatisé des "
+    "opérations.",
+    "الحبس من 2 إلى 5 سنوات وغرامة من 200,000 إلى 500,000 دج عن المعالجة دون تصريح مسبق أو ترخيص "
+    "(المادة 56)؛ الحبس من 1 إلى 3 سنوات وغرامة من 100,000 إلى 300,000 دج عن المعالجة دون موافقة "
+    "(المادة 55)؛ غرامة من 200,000 إلى 500,000 دج عن الإخلال بواجبات الأمن أو الحفظ (المادة 65). "
+    "ولا ينص القانون 25-11 على عقوبة محددة عند عدم تعيين مندوب حماية المعطيات أو عدم مسك سجل "
+    "المعالجة أو السجل الآلي لعمليات المعالجة.",
+)
+
+_DATA_REFS = _tri(
+    "Law 18-07 (Arts. 7, 12–13, 38, 55, 56, 65); Law 25-11 (Arts. 41 bis, 41 bis 2, 41 bis 3)",
+    "Loi 18-07 (Art. 7, 12-13, 38, 55, 56, 65) ; loi 25-11 (Art. 41 bis, 41 bis 2, 41 bis 3)",
+    "القانون 18-07 (المواد 7، 12-13، 38، 55، 56، 65)؛ القانون 25-11 (المواد 41 مكرر، 41 مكرر 2، "
+    "41 مكرر 3)",
+)
+
+_DATA_ARTICLES: tuple[tuple[str, str], ...] = (
+    ("18-07", "7"),
+    ("18-07", "12-13"),
+    ("18-07", "38"),
+    ("18-07", "55"),
+    ("18-07", "56"),
+    ("18-07", "65"),
+    ("25-11", "41 bis"),
+    ("25-11", "41 bis 2"),
+    ("25-11", "41 bis 3"),
+)
+_DPO_ARTICLES: tuple[tuple[str, str], ...] = (
+    ("25-11", "41 bis"),
+    ("25-11", "41 bis 2"),
+    ("25-11", "41 bis 3"),
+)
+_DPO_REFS = _tri(
+    "Law 25-11 (Arts. 41 bis, 41 bis 2, 41 bis 3)",
+    "Loi 25-11 (Art. 41 bis, 41 bis 2, 41 bis 3)",
+    "القانون 25-11 (المواد 41 مكرر، 41 مكرر 2، 41 مكرر 3)",
+)
+_DATA_GOV_MUST = _tri(
+    "Designate a data protection officer (DPO) and send their contact details to the ANPDP "
+    "(Art. 41 bis), keep a processing register (Art. 41 bis 2) and an automated operations log "
+    "(Art. 41 bis 3).",
+    "Désignez un délégué à la protection des données (DPO) et communiquez ses coordonnées à "
+    "l'ANPDP (Art. 41 bis), tenez un registre des activités de traitement (Art. 41 bis 2) et un "
+    "carnet automatisé des opérations de traitement (Art. 41 bis 3).",
+    "عيّن مندوباً لحماية المعطيات وأبلغ ANPDP بمعلومات الاتصال به (المادة 41 مكرر)، وامسك سجل "
+    "أنشطة المعالجة (المادة 41 مكرر 2) وسجلاً آلياً لعمليات المعالجة (المادة 41 مكرر 3).",
+)
+
+TOPIC_DUTIES: dict[str, Duty] = {
+    "breach": Duty(
+        law_code="18-07",
+        topic="breach",
+        must=_MUST_18_07_BREACH,
+        if_not=_IF_NOT_18_07["breach"],
+        articles=(
+            ("18-07", "43"),
+            ("18-07", "66"),
+            ("18-07", "38"),
+            ("25-11", "45 bis 8"),
+            ("18-07", "65"),
+            ("25-11", "41 bis"),
+            ("25-11", "41 bis 2"),
+            ("25-11", "41 bis 3"),
+        ),
+        portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
+    ),
+    "data_db": Duty(
+        law_code="18-07",
+        topic="data_db",
+        direct=_tri(
+            "You must declare the customer database to the ANPDP before processing, designate a data "
+            "protection officer (DPO) and send their contact details to the ANPDP, keep a processing "
+            "register and an automated operations log, get explicit consent, and apply appropriate "
+            "security measures.",
+            "Vous devez déclarer la base de données clients à l'ANPDP avant de commencer, désigner un "
+            "délégué à la protection des données (DPO) et communiquer ses coordonnées à l'ANPDP, tenir "
+            "un registre des activités de traitement et un carnet automatisé des opérations de "
+            "traitement, recueillir le consentement explicite et appliquer des mesures de sécurité "
+            "appropriées.",
+            "يجب عليك التصريح بقاعدة بيانات الزبائن لدى ANPDP قبل البدء، وتعيين مندوب لحماية المعطيات "
+            "وإبلاغ ANPDP بمعلومات الاتصال به، ومسك سجل أنشطة المعالجة وسجل آلي لعمليات المعالجة، "
+            "والحصول على موافقة صريحة، واتخاذ تدابير أمنية ملائمة.",
+        ),
+        must=_DATA_DECLARE_MUST,
+        if_not=_DATA_PENALTY_IF,
+        refs=_DATA_REFS,
+        articles=_DATA_ARTICLES,
+        portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
+    ),
+    "data_declare": Duty(
+        law_code="18-07",
+        topic="data_declare",
+        direct=_tri(
+            "Yes. You must declare the customer database to the ANPDP on espace-rt.anpdp.dz before "
+            "starting processing, and keep the receipt (Arts. 12–13 of Law 18-07).",
+            "Oui. Vous devez déclarer la base de données clients à l'ANPDP sur espace-rt.anpdp.dz avant "
+            "de commencer le traitement et conserver le récépissé (Art. 12-13 de la loi 18-07).",
+            "نعم. يجب التصريح بقاعدة بيانات الزبائن لدى ANPDP عبر espace-rt.anpdp.dz قبل البدء "
+            "بالمعالجة والحفاظ على الوصل (المادتان 12-13 من القانون 18-07).",
+        ),
+        must=_DATA_DECLARE_MUST,
+        if_not=_DATA_PENALTY_IF,
+        refs=_DATA_REFS,
+        articles=_DATA_ARTICLES,
+        portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
+    ),
+    "data_protect": Duty(
+        law_code="18-07",
+        topic="data_protect",
+        direct=_tri(
+            "Protect personal data with appropriate security measures (Art. 38) and put the mandatory "
+            "governance in place: a DPO registered with the ANPDP, a processing register, and an "
+            "automated operations log.",
+            "Protégez les données personnelles par des mesures de sécurité appropriées (Art. 38) et "
+            "mettez en place la gouvernance obligatoire : un DPO communiqué à l'ANPDP, un registre des "
+            "activités de traitement et un carnet automatisé des opérations de traitement.",
+            "احمِ المعطيات الشخصية باتخاذ تدابير أمنية ملائمة (المادة 38) وطبّق الحكامة الإجبارية: "
+            "تعيين مندوب لحماية المعطيات وإبلاغ ANPDP بمعلومات الاتصال به، ومسك سجل أنشطة المعالجة "
+            "وسجل آلي لعمليات المعالجة.",
+        ),
+        must=_DATA_DECLARE_MUST,
+        if_not=_DATA_PENALTY_IF,
+        refs=_DATA_REFS,
+        articles=_DATA_ARTICLES,
+        portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
+    ),
+    "data_dpo": Duty(
+        law_code="25-11",
+        topic="data_dpo",
+        direct=_tri(
+            "Yes. As a controller, you must designate a data protection officer (DPO) and send their "
+            "contact details to the ANPDP (Art. 41 bis of Law 25-11); a single DPO may serve several "
+            "controllers depending on their structure and size.",
+            "Oui. En tant que responsable du traitement, vous devez désigner un délégué à la protection "
+            "des données (DPO) et communiquer ses coordonnées à l'ANPDP (Art. 41 bis de la loi 25-11) ; "
+            "un seul DPO peut être désigné pour plusieurs responsables selon leur structure et leur "
+            "taille.",
+            "نعم. يجب على المسؤول عن المعالجة تعيين مندوب لحماية المعطيات وإبلاغ ANPDP بمعلومات "
+            "الاتصال به (المادة 41 مكرر من القانون 25-11)؛ ويمكن تعيين مندوب واحد لدى عدة مسؤولين عن "
+            "المعالجة حسب هيكلهم وحجمهم.",
+        ),
+        must=_tri(
+            "Designate a data protection officer (DPO) and send their contact details to the ANPDP "
+            "(Art. 41 bis); keep a processing register (Art. 41 bis 2) and an automated operations log "
+            "(Art. 41 bis 3).",
+            "Désignez un délégué à la protection des données (DPO) et communiquez ses coordonnées à "
+            "l'ANPDP (Art. 41 bis) ; tenez un registre des activités de traitement (Art. 41 bis 2) et "
+            "un carnet automatisé des opérations de traitement (Art. 41 bis 3).",
+            "عيّن مندوباً لحماية المعطيات وأبلغ ANPDP بمعلومات الاتصال به (المادة 41 مكرر)، وامسك سجل "
+            "أنشطة المعالجة (المادة 41 مكرر 2) وسجلاً آلياً لعمليات المعالجة (المادة 41 مكرر 3).",
+        ),
+        if_not=_tri(
+            "Law 25-11 states no specific penalty for failing to designate a DPO or keep the processing "
+            "register or automated operations log; other penalties apply only to their own offences.",
+            "La loi 25-11 ne prévoit aucune peine spécifique en cas de défaut de désignation d'un DPO ou "
+            "de tenue du registre de traitement ou du carnet automatisé des opérations ; les autres "
+            "peines ne visent que leurs propres infractions.",
+            "لا ينص القانون 25-11 على عقوبة محددة عند عدم تعيين مندوب لحماية المعطيات أو عدم مسك سجل "
+            "المعالجة أو السجل الآلي لعمليات المعالجة؛ أما العقوبات الأخرى فتقصر على مخالفاتها الخاصة.",
+        ),
+        refs=_DPO_REFS,
+        articles=_DPO_ARTICLES,
+        portals=("https://anpdp.dz/", "https://www.joradp.dz/"),
+    ),
+    "data_transfer": Duty(
+        law_code="18-07",
+        topic="data_transfer",
+        direct=_tri(
+            "It depends on compliance: you may store customer data on AWS or another foreign cloud only "
+            "if the ANPDP authorizes the cross-border transfer and the destination ensures a sufficient "
+            "level of protection (Arts. 44–45 of Law 18-07).",
+            "Cela dépend des conditions : vous pouvez stocker des données clients sur AWS ou un autre "
+            "cloud étranger uniquement si l'ANPDP autorise le transfert à l'étranger et si la "
+            "destination assure un niveau de protection suffisant (Art. 44-45 de la loi 18-07).",
+            "يتوقف ذلك على الشروط: يمكنك تخزين معطيات الزبائن على AWS أو أي سحابة أجنبية فقط إذا "
+            "رخّصت ANPDP بالنقل إلى الخارج وتوفر الجهة المقصودة مستوى حماية كافياً (المادتان 44-45 من "
+            "القانون 18-07).",
+        ),
+        must=_tri(
+            "Get the ANPDP's prior authorization before any transfer abroad and ensure a sufficient "
+            "level of protection (Arts. 44–45), declare the processing to the ANPDP on "
+            "espace-rt.anpdp.dz (Arts. 12–13), get explicit consent (Art. 7), and apply appropriate "
+            "security measures (Art. 38).",
+            "Obtenez l'autorisation préalable de l'ANPDP avant tout transfert à l'étranger et assurez "
+            "un niveau de protection suffisant (Art. 44-45), déclarez le traitement à l'ANPDP sur "
+            "espace-rt.anpdp.dz (Art. 12-13), recueillez le consentement explicite (Art. 7) et "
+            "appliquez des mesures de sécurité appropriées (Art. 38).",
+            "احصل على ترخيص مسبق من ANPDP قبل أي نقل إلى الخارج واضمن مستوى حماية كافياً (المادتان "
+            "44-45)، وصرّح بالمعالجة لدى ANPDP عبر espace-rt.anpdp.dz (المادتان 12-13)، واحصل على "
+            "موافقة صريحة (المادة 7)، واتخذ تدابير أمنية ملائمة (المادة 38).",
+        ),
+        if_not=_tri(
+            "Imprisonment of 1–5 years and a fine of 500,000–1,000,000 DZD for transferring personal data "
+            "abroad without ANPDP authorization and a sufficient level of protection (Art. 67, violating "
+            "Art. 44); 2–5 years and 200,000–500,000 DZD for processing without prior declaration "
+            "(Art. 56).",
+            "Emprisonnement de 1 à 5 ans et amende de 500 000 à 1 000 000 DZD pour transfert de données "
+            "personnelles à l'étranger sans autorisation de l'ANPDP et niveau de protection suffisant "
+            "(Art. 67, en violation de l'Art. 44) ; 2 à 5 ans et 200 000 à 500 000 DZD pour traitement "
+            "sans déclaration préalable (Art. 56).",
+            "الحبس من 1 إلى 5 سنوات وغرامة من 500,000 إلى 1,000,000 دج عن نقل المعطيات الشخصية إلى "
+            "الخارج دون ترخيص من ANPDP ومستوى حماية كافٍ (المادة 67، خرقاً للمادة 44)؛ والحبس من 2 "
+            "إلى 5 سنوات وغرامة من 200,000 إلى 500,000 دج عن المعالجة دون تصريح مسبق (المادة 56).",
+        ),
+        refs=_tri(
+            "Law 18-07 (Arts. 7, 12–13, 38, 44–45, 56, 67)",
+            "Loi 18-07 (Art. 7, 12-13, 38, 44-45, 56, 67)",
+            "القانون 18-07 (المواد 7، 12-13، 38، 44-45، 56، 67)",
+        ),
+        articles=(
+            ("18-07", "44"),
+            ("18-07", "67"),
+            ("18-07", "12-13"),
+            ("18-07", "7"),
+            ("18-07", "38"),
+            ("18-07", "45"),
+            ("18-07", "56"),
+        ),
+        portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
+    ),
+    "data_penalty_declare": Duty(
+        law_code="18-07",
+        topic="data_penalty_declare",
+        direct=_tri(
+            "Processing personal data without the prior declaration or authorization required by Art. 12 "
+            "is punishable by imprisonment of 2–5 years and a fine of 200,000–500,000 DZD (Art. 56 of "
+            "Law 18-07).",
+            "Le traitement de données personnelles sans la déclaration préalable ou l'autorisation "
+            "exigée par l'Art. 12 est puni de 2 à 5 ans d'emprisonnement et d'une amende de 200 000 à "
+            "500 000 DZD (Art. 56 de la loi 18-07).",
+            "معالجة المعطيات الشخصية دون التصريح المسبق أو الترخيص المنصوص عليه في المادة 12 تُعاقب "
+            "بالحبس من 2 إلى 5 سنوات وغرامة من 200,000 إلى 500,000 دج (المادة 56 من القانون 18-07).",
+        ),
+        must=_tri(
+            "Declare the processing to the ANPDP on espace-rt.anpdp.dz before starting and keep the "
+            "receipt (Arts. 12–13); never make a false declaration.",
+            "Déclarez le traitement à l'ANPDP sur espace-rt.anpdp.dz avant de commencer et conservez le "
+            "récépissé (Art. 12-13) ; ne faites jamais de fausse déclaration.",
+            "صرّح بالمعالجة لدى ANPDP عبر espace-rt.anpdp.dz قبل البدء واحتفظ بالوصل (المادتان 12-13)، "
+            "ولا تقدّم تصريحاً كاذباً.",
+        ),
+        if_not=_tri(
+            "Imprisonment of 2–5 years and a fine of 200,000–500,000 DZD (Art. 56); the same penalties "
+            "apply to false declarations or continuing after withdrawal of the receipt or authorization.",
+            "Emprisonnement de 2 à 5 ans et amende de 200 000 à 500 000 DZD (Art. 56) ; mêmes peines en "
+            "cas de déclaration fausse ou de poursuite du traitement après retrait du récépissé ou de "
+            "l'autorisation.",
+            "الحبس من 2 إلى 5 سنوات وغرامة من 200,000 إلى 500,000 دج (المادة 56)، ونفس العقوبة عند "
+            "التصريح الكاذب أو مواصلة المعالجة بعد سحب الوصل أو الترخيص.",
+        ),
+        refs=_tri(
+            "Law 18-07 (Arts. 12–13, 56)",
+            "Loi 18-07 (Art. 12-13, 56)",
+            "القانون 18-07 (المادتان 12-13 و56)",
+        ),
+        articles=(("18-07", "56"), ("18-07", "12-13")),
+        portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
+    ),
+    "data_penalty_consent": Duty(
+        law_code="18-07",
+        topic="data_penalty_consent",
+        direct=_tri(
+            "Processing personal data without explicit consent is punishable by imprisonment of 1–3 "
+            "years and a fine of 100,000–300,000 DZD (Art. 55 of Law 18-07).",
+            "Le traitement de données personnelles sans consentement explicite est puni de 1 à 3 ans "
+            "d'emprisonnement et d'une amende de 100 000 à 300 000 DZD (Art. 55 de la loi 18-07).",
+            "معالجة المعطيات الشخصية دون موافقة صريحة تُعاقب بالحبس من 1 إلى 3 سنوات وغرامة من 100,000 "
+            "إلى 300,000 دج (المادة 55 من القانون 18-07).",
+        ),
+        must=_tri(
+            "Get explicit consent before processing (Art. 7) and declare the processing to the ANPDP "
+            "before starting (Arts. 12–13).",
+            "Recueillez le consentement explicite avant le traitement (Art. 7) et déclarez le traitement "
+            "à l'ANPDP avant de commencer (Art. 12-13).",
+            "احصل على موافقة صريحة قبل المعالجة (المادة 7) وصرّح بالمعالجة لدى ANPDP قبل البدء "
+            "(المادتان 12-13).",
+        ),
+        if_not=_IF_NOT_18_07["consent"],
+        refs=_tri(
+            "Law 18-07 (Arts. 7, 12–13, 55)",
+            "Loi 18-07 (Art. 7, 12-13, 55)",
+            "القانون 18-07 (المواد 7، 12-13، 55)",
+        ),
+        articles=(("18-07", "55"), ("18-07", "7"), ("18-07", "12-13")),
+        portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
+    ),
+    "data_penalty_transfer": Duty(
+        law_code="18-07",
+        topic="data_penalty_transfer",
+        direct=_tri(
+            "Transferring personal data abroad without ANPDP authorization and a sufficient level of "
+            "protection is punishable by imprisonment of 1–5 years and a fine of 500,000–1,000,000 DZD "
+            "(Art. 67 of Law 18-07, violating Art. 44).",
+            "Le transfert de données personnelles à l'étranger sans autorisation de l'ANPDP et sans "
+            "niveau de protection suffisant est puni de 1 à 5 ans d'emprisonnement et d'une amende de "
+            "500 000 à 1 000 000 DZD (Art. 67 de la loi 18-07, en violation de l'Art. 44).",
+            "نقل المعطيات الشخصية إلى الخارج دون ترخيص من ANPDP ومستوى حماية كافٍ يُعاقب بالحبس من 1 "
+            "إلى 5 سنوات وغرامة من 500,000 إلى 1,000,000 دج (المادة 67 من القانون 18-07، خرقاً "
+            "للمادة 44).",
+        ),
+        must=_tri(
+            "Get the ANPDP's prior authorization before any transfer abroad and ensure a sufficient "
+            "level of protection (Arts. 44–45).",
+            "Obtenez l'autorisation préalable de l'ANPDP avant tout transfert à l'étranger et assurez "
+            "un niveau de protection suffisant (Art. 44-45).",
+            "احصل على ترخيص مسبق من ANPDP قبل أي نقل إلى الخارج واضمن مستوى حماية كافياً (المادتان "
+            "44-45).",
+        ),
+        if_not=_IF_NOT_18_07["transfer"],
+        refs=_tri(
+            "Law 18-07 (Arts. 44–45, 67)",
+            "Loi 18-07 (Art. 44-45, 67)",
+            "القانون 18-07 (المواد 44-45، 67)",
+        ),
+        articles=(("18-07", "67"), ("18-07", "44"), ("18-07", "45")),
+        portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
+    ),
+    "data_penalty_dpo": Duty(
+        law_code="25-11",
+        topic="data_penalty_dpo",
+        direct=_tri(
+            "Law 25-11 states no specific penalty for failing to designate a DPO or keep the processing "
+            "register or automated operations log (Arts. 41 bis, 41 bis 2, 41 bis 3).",
+            "La loi 25-11 ne prévoit aucune peine spécifique en cas de défaut de désignation d'un DPO ou "
+            "de tenue du registre de traitement ou du carnet automatisé des opérations (Art. 41 bis, "
+            "41 bis 2, 41 bis 3).",
+            "لا ينص القانون 25-11 على عقوبة محددة عند عدم تعيين مندوب لحماية المعطيات أو عدم مسك سجل "
+            "المعالجة أو السجل الآلي لعمليات المعالجة (المواد 41 مكرر، 41 مكرر 2، 41 مكرر 3).",
+        ),
+        must=_DATA_GOV_MUST,
+        if_not=_tri(
+            "Law 25-11 states no specific penalty for missing these duties; the obligations remain "
+            "mandatory and the register and log must be available to the ANPDP on request.",
+            "La loi 25-11 ne prévoit aucune peine spécifique pour ces manquements ; les obligations "
+            "restent obligatoires et le registre et le carnet doivent être disponibles pour l'ANPDP sur "
+            "demande.",
+            "لا ينص القانون 25-11 على عقوبة محددة عند الإخلال بهذه الالتزامات؛ وتبقى الالتزامات "
+            "إجبارية ويجب إتاحة سجل المعالجة والسجل الآلي لـ ANPDP عند الطلب.",
+        ),
+        refs=_DPO_REFS,
+        articles=_DPO_ARTICLES,
+        portals=("https://anpdp.dz/", "https://www.joradp.dz/"),
+    ),
+    "ecommerce": Duty(
+        law_code="18-05",
+        topic="ecommerce",
+        direct=_tri(
+            "Yes. Selling online in Algeria requires registration in the commercial or crafts register "
+            "(CNRC) and a website or page hosted in Algeria with a .com.dz domain (Arts. 8–9 of Law "
+            "18-05).",
+            "Oui. Vendre en ligne en Algérie exige une immatriculation au registre du commerce ou de "
+            "l'artisanat (CNRC) et un site ou une page hébergé en Algérie avec un domaine .com.dz "
+            "(Art. 8-9 de la loi 18-05).",
+            "نعم. البيع عبر الإنترنت في الجزائر يتطلب التسجيل في السجل التجاري أو الحرفي (CNRC) وموقعاً "
+            "أو صفحة مستضافة في الجزائر بنطاق .com.dz (المادتان 8-9 من القانون 18-05).",
+        ),
+        must=DUTIES["18-05"].must,
+        if_not=_tri(
+            "Unregistered e-commerce leads to systematic suspension of the domain name by the domain "
+            "authority on the Ministry of Commerce's decision until regularised (Art. 42); violating "
+            "the rules on prohibited sensitive products carries a 500,000–2,000,000 DZD fine, possible "
+            "court-ordered site shutdown and commercial-register deregistration (Art. 38); violating "
+            "Arts. 11–12 carries a 50,000–500,000 DZD fine and possible suspension of e-payment access "
+            "for up to 6 months (Art. 39).",
+            "Le commerce électronique non immatriculé entraîne la suspension systématique du nom de "
+            "domaine par l'autorité des domaines, sur décision du ministère du Commerce, jusqu'à "
+            "régularisation (Art. 42) ; la violation des règles sur les produits sensibles interdits "
+            "est punie de 500 000 à 2 000 000 DZD, avec fermeture possible du site et radiation du "
+            "registre du commerce (Art. 38) ; la violation des Art. 11-12 est punie de 50 000 à "
+            "500 000 DZD, avec suspension possible de l'accès au paiement électronique pour 6 mois au "
+            "plus (Art. 39).",
+            "المتجر الإلكتروني غير المسجل يؤدي إلى تعليق تسجيل النطاق بشكل منهجي بقرار من وزارة "
+            "التجارة إلى غاية تسوية الوضعية (المادة 42)؛ ومخالفة قواعد المواد الحساسة الممنوعة تُعاقب "
+            "بغرامة من 500,000 إلى 2,000,000 دج مع احتمال الغلق القضائي للموقع والشطب من السجل "
+            "التجاري (المادة 38)؛ ومخالفة المادتين 11 و12 تُعاقب بغرامة من 50,000 إلى 500,000 دج مع "
+            "احتمال تعليق الولوج إلى الدفع الإلكتروني لمدة لا تتجاوز 6 أشهر (المادة 39).",
+        ),
+        refs=_tri(
+            "Law 18-05 (Arts. 8–9, 10–12, 38, 39, 42)",
+            "Loi 18-05 (Art. 8-9, 10-12, 38, 39, 42)",
+            "القانون 18-05 (المواد 8-9، 10-12، 38، 39، 42)",
+        ),
+        articles=(
+            ("18-05", "8"),
+            ("18-05", "9"),
+            ("18-05", "10-12"),
+            ("18-05", "38"),
+            ("18-05", "39-41"),
+            ("18-05", "42"),
+        ),
+        portals=("https://sidjilcom.cnrc.dz/", "https://www.joradp.dz/"),
+    ),
+    "startup_label": Duty(
+        law_code="20-254",
+        topic="startup_label",
+        direct=_tri(
+            "Apply online on startup.dz with the full dossier (CNRC extract, NIF, NIS, bylaws, business "
+            "plan, CNAS/CASNOS proof) and meet the Art. 11 criteria (Algerian company, at most 8 years "
+            "old, innovative, at most 250 employees, majority locally held). The label lasts 4 years "
+            "(renewable once) and brings tax exemptions such as IBS/IRG/IFU for 4 years, subject to "
+            "the conditions of Decree 20-254 as amended by Decree 25-311.",
+            "Déposez en ligne sur startup.dz le dossier complet (extrait CNRC, NIF, NIS, statuts, "
+            "business plan, preuves CNAS/CASNOS) et remplissez les critères de l'Art. 11 (société "
+            "algérienne, 8 ans au plus, innovante, 250 salariés au maximum, capital majoritairement "
+            "local). Le label dure 4 ans (renouvelable une fois) et ouvre des exonérations fiscales "
+            "comme l'IBS/IRG/IFU pendant 4 ans, selon le décret 20-254 modifié par le décret 25-311.",
+            "قدّم طلباً إلكترونياً على startup.dz بملف كامل (مستخرج CNRC، NIF، NIS، القانون الأساسي، "
+            "خطة العمل، إثبات CNAS/CASNOS) واستوفِ شروط المادة 11 (شركة خاضعة للقانون الجزائري، عمرها "
+            "8 سنوات كحد أقصى، مبتكرة، 250 عاملاً كحد أقصى، وأغلبية محلية في رأس المال). تُمنح العلامة "
+            "لمدة 4 سنوات قابلة للتجديد مرة واحدة وتوفر إعفاءات جبائية مثل IBS/IRG/IFU لمدة 4 سنوات "
+            "وفق أحكام المرسوم 20-254 المعدّل بالمرسوم 25-311.",
+        ),
+        must=DUTIES["20-254"].must,
+        if_not=DUTIES["20-254"].if_not,
+        refs=_tri(
+            "Decree 20-254 (Arts. 11, 12, 14) as amended by Decree 25-311",
+            "Décret 20-254 (Art. 11, 12, 14) modifié par le décret 25-311",
+            "المرسوم 20-254 (المواد 11، 12، 14) المعدّل بالمرسوم 25-311",
+        ),
+        articles=(
+            ("20-254", "11"),
+            ("20-254", "12"),
+            ("20-254", "14"),
+            ("25-311", "31 bis 2"),
+        ),
+        portals=("https://startup.dz/", "https://www.joradp.dz/"),
+    ),
+    "label_deadline": Duty(
+        law_code="20-254",
+        topic="label_deadline",
+        direct=_tri(
+            "The National Committee must answer the application within 30 days of a valid online "
+            "submission; if documents are missing, the deadline is suspended and you get 15 days to "
+            "complete the file (Art. 13 of Decree 20-254).",
+            "La commission nationale doit répondre à la demande dans un délai de 30 jours à compter du "
+            "dépôt électronique régulier ; en cas de documents manquants, le délai est suspendu et "
+            "15 jours sont accordés pour compléter le dossier (Art. 13 du décret 20-254).",
+            "ترد اللجنة الوطنية على الطلب خلال 30 يوماً من تاريخ الإيداع الإلكتروني الصحيح، وفي حالة "
+            "نقص الوثائق يُعلَّق الأجل وتُمنح مهلة 15 يوماً لاستكمال الملف (المادة 13 من المرسوم "
+            "20-254).",
+        ),
+        must=_tri(
+            "File the complete dossier online on startup.dz and complete any missing documents within "
+            "15 days of notification (Art. 13).",
+            "Déposez le dossier complet en ligne sur startup.dz et complétez les documents manquants "
+            "dans les 15 jours suivant la notification (Art. 13).",
+            "قدّم الملف الكامل إلكترونياً على startup.dz واستكمل الوثائق الناقصة خلال 15 يوماً من "
+            "الإشعار (المادة 13).",
+        ),
+        if_not=_tri(
+            "Art. 13 does not state a specific penalty for this deadline; complete any missing "
+            "documents within the 15-day cure period.",
+            "L'Art. 13 ne prévoit aucune peine spécifique pour ce délai ; complétez les documents "
+            "manquants dans le délai de 15 jours.",
+            "لا تنص المادة 13 على عقوبة محددة لهذا الأجل؛ استكمل الوثائق الناقصة خلال مهلة 15 يوماً.",
+        ),
+        refs=_tri(
+            "Decree 20-254 (Art. 13)",
+            "Décret 20-254 (Art. 13)",
+            "المرسوم 20-254 (المادة 13)",
+        ),
+        articles=(("20-254", "13"),),
+        portals=("https://startup.dz/", "https://www.joradp.dz/"),
+    ),
+    "scaleup": Duty(
+        law_code="25-311",
+        topic="scaleup",
+        direct=_tri(
+            "For the Scale-up label, you need a company under Algerian law with an innovative product "
+            "or model, turnover growth of at least 20% over the last 3 years and at least 3% of revenue "
+            "or capital invested in R&D (Art. 31 bis 2 of Decree 25-311).",
+            "Pour le label Scale-up, il faut une société de droit algérien avec un produit ou un modèle "
+            "innovant, une croissance du chiffre d'affaires d'au moins 20 % sur les 3 dernières années "
+            "et au moins 3 % du chiffre d'affaires ou du capital investi en R&D (Art. 31 bis 2 du "
+            "décret 25-311).",
+            "للحصول على علامة Scale-up، يلزمك شركة خاضعة للقانون الجزائري بمنتج أو نموذج مبتكر، ونمو "
+            "في رقم الأعمال لا يقل عن 20% خلال آخر 3 سنوات، واستثمار لا يقل عن 3% من رقم الأعمال أو "
+            "رأس المال في البحث والتطوير (المادة 31 مكرر 2 من المرسوم 25-311).",
+        ),
+        must=DUTIES["25-311"].must,
+        if_not=DUTIES["25-311"].if_not,
+        refs=_tri(
+            "Decree 25-311 (Art. 31 bis 2)",
+            "Décret 25-311 (Art. 31 bis 2)",
+            "المرسوم 25-311 (المادة 31 مكرر 2)",
+        ),
+        articles=(("25-311", "31 bis 2"),),
+        portals=("https://startup.dz/", "https://www.joradp.dz/"),
+    ),
+    "sas": Duty(
+        law_code="22-09",
+        topic="sas",
+        direct=_tri(
+            "No. You cannot incorporate as SAS directly: Law 22-09 reserves the SAS/SPAS/SPASU form "
+            "for companies holding the Startup label, with notarized bylaws and freely set share capital.",
+            "Non. Vous ne pouvez pas vous constituer directement en SAS : la loi 22-09 réserve la "
+            "forme SAS/SPAS/SPASU aux sociétés titulaires du label Startup, avec des statuts notariés "
+            "et un capital librement fixé.",
+            "لا. لا يمكنك التأسيس مباشرة كشركة SAS: القانون رقم 22-09 يحصر شكل SAS/SPAS/SPASU في "
+            "الشركات الحاصلة على علامة Startup، بقانون أساسي موثق ورأس مال يحدد بحرية.",
+        ),
+        must=DUTIES["22-09"].must,
+        if_not=DUTIES["22-09"].if_not,
+        refs=_tri(
+            "Law 22-09 (Art. SAS)",
+            "Loi 22-09 (Art. SAS)",
+            "القانون رقم 22-09 (SAS)",
+        ),
+        articles=(("22-09", "SAS"),),
+        portals=("https://sidjilcom.cnrc.dz/", "https://www.joradp.dz/"),
+    ),
+    "foreign_owner": Duty(
+        law_code="22-18",
+        topic="foreign_owner",
+        direct=_tri(
+            "It depends on the sector: the 2020 Finance Law ended the 51/49 rule for non-strategic "
+            "activities and allows up to 100% foreign ownership, while strategic sectors still require "
+            "51% Algerian ownership (Investment Law 22-18).",
+            "Cela dépend du secteur : la loi de finances 2020 a mis fin à la règle du 51/49 pour les "
+            "activités non stratégiques et permet jusqu'à 100 % de détention étrangère, tandis que les "
+            "secteurs stratégiques exigent toujours 51 % de détention algérienne (loi d'investissement "
+            "22-18).",
+            "يتوقف ذلك على القطاع: أنهى قانون المالية 2020 قاعدة 51/49 في الأنشطة غير الاستراتيجية "
+            "ويسمح بملكية أجنبية تصل إلى 100%، بينما لا تزال القطاعات الاستراتيجية تشترط 51% ملكية "
+            "جزائرية (قانون الاستثمار 22-18).",
+        ),
+        must=DUTIES["22-18"].must,
+        if_not=DUTIES["22-18"].if_not,
+        refs=_tri(
+            "Investment Law 22-18 (Art. Investment); Finance Law 2020",
+            "Loi d'investissement 22-18 (Art. Investment) ; loi de finances 2020",
+            "القانون رقم 22-18 (الاستثمار)؛ قانون المالية 2020",
+        ),
+        articles=(("22-18", "Investment"),),
+        portals=("https://aapi.dz/", "https://sidjilcom.cnrc.dz/"),
+    ),
+    "auto_entrepreneur": Duty(
+        law_code="22-23",
+        topic="auto_entrepreneur",
+        direct=_tri(
+            "You can avoid tax penalties by complying with the Auto-Entrepreneur rules: register free "
+            "on anae.dz, stay under 5,000,000 DZD/year, pay the 0.5% IFU, and switch to a company if "
+            "you exceed the cap for 3 consecutive years (Law 22-23).",
+            "Vous pouvez éviter les sanctions fiscales en respectant les règles de l'auto-entrepreneur : "
+            "inscrivez-vous gratuitement sur anae.dz, restez sous 5 000 000 DZD/an, payez l'IFU de "
+            "0,5 % et passez en société si vous dépassez le plafond 3 années de suite (loi 22-23).",
+            "يمكنك تفادي العقوبات الجبائية بالامتثال لقواعد المقاول الذاتي: سجّل مجاناً على anae.dz، "
+            "وابقَ تحت 5,000,000 دج سنوياً، وادفع IFU بنسبة 0.5%، وانتقل إلى شركة إذا تجاوزت السقف "
+            "3 سنوات متتالية (القانون رقم 22-23).",
+        ),
+        must=DUTIES["22-23"].must,
+        if_not=DUTIES["22-23"].if_not,
+        refs=_tri(
+            "Law 22-23 (Art. Auto-Entrepreneur)",
+            "Loi 22-23 (Art. Auto-Entrepreneur)",
+            "القانون رقم 22-23 (المقاول الذاتي)",
+        ),
+        articles=(("22-23", "Auto-Entrepreneur"),),
+        portals=("https://anae.dz/", "https://www.mfdgi.gov.dz/"),
+    ),
+    "company_creation": Duty(
+        law_code="15-20",
+        topic="company_creation",
+        direct=_tri(
+            "Start by choosing a legal form such as an EURL (sole founder), SARL (several partners) or "
+            "SPA, then notarize the bylaws, deposit the freely set share capital in a bank, register "
+            "with the CNRC, and obtain the NIF and CNAS/CASNOS registration (Algerian Commercial Code "
+            "as amended by Law 15-20).",
+            "Commencez par choisir une forme juridique comme l'EURL (fondateur unique), la SARL "
+            "(plusieurs associés) ou la SPA, puis notariez les statuts, déposez le capital librement "
+            "fixé en banque, immatriculez-vous au CNRC et obtenez le NIF et l'affiliation CNAS/CASNOS "
+            "(Code de commerce algérien modifié par la loi 15-20).",
+            "ابدأ باختيار الشكل القانوني مثل EURL (مؤسس واحد) أو SARL (عدة شركاء) أو SPA، ثم وثّق "
+            "القانون الأساسي، وأودع رأس المال المحدد بحرية في البنك، وسجّل في CNRC، واحصل على NIF "
+            "والتسجيل في CNAS/CASNOS (القانون التجاري الجزائري المعدّل بالقانون رقم 15-20).",
+        ),
+        must=DUTIES["15-20"].must,
+        if_not=DUTIES["15-20"].if_not,
+        refs=_tri(
+            "Algerian Commercial Code (as amended by Law 15-20)",
+            "Code de commerce algérien (modifié par la loi 15-20)",
+            "القانون التجاري الجزائري (المعدّل بالقانون رقم 15-20)",
+        ),
+        articles=(),
+        portals=("https://sidjilcom.cnrc.dz/", "https://www.joradp.dz/"),
+    ),
+    "generic": Duty(
+        law_code="",
+        topic="generic",
+        direct=_tri(
+            "Please specify your activity and the authority or rule concerned so I can point you to the "
+            "exact Algerian provision.",
+            "Veuillez préciser votre activité et l'autorité ou la règle concernée afin que je puisse "
+            "vous indiquer la disposition algérienne exacte.",
+            "يرجى تحديد نشاطك والسلطة أو القاعدة المعنية حتى أتمكن من إرشادك إلى الحكم الجزائري الدقيق.",
+        ),
+        must=_tri(
+            "Describe your activity, your legal form and the authority concerned.",
+            "Précisez votre activité, votre forme juridique et l'autorité concernée.",
+            "وضّح نشاطك وشكلك القانوني والسلطة المعنية.",
+        ),
+        if_not=_tri(
+            "No specific penalty can be identified without the relevant rule.",
+            "Aucune peine spécifique ne peut être identifiée sans la règle applicable.",
+            "لا يمكن تحديد عقوبة محددة دون معرفة القاعدة المعنية.",
+        ),
+        refs=_tri(
+            "No specific law or article identified",
+            "Aucune loi ni article précis identifié",
+            "لم يتم تحديد قانون أو مادة معينة",
+        ),
+        articles=(),
+        portals=("https://startup.dz/", "https://www.joradp.dz/"),
+    ),
+}
+
+_PENALTY_INTENT_RE = re.compile(
+    r"\b(?:penalt(?:y|ies)|fines?|sanctions?|peines?|amendes?)\b|عقوب|غرام",
+    re.IGNORECASE,
+)
+
+_TRANSFER_TERMS = (
     "transfer", "transfert", "abroad", "etranger", "cross-border", "crossborder",
     "aws", "cloud", "gcp", "azure", "نقل", "خارج", "سحاب", "سحابه",
 )
-_CONSENT_KEYWORDS = ("consent", "consentement", "موافقه", "موافقة", "prospecting", "استهداف")
-_DECLARATION_KEYWORDS = (
-    "declar", "authorization", "autorisation", "تصريح", "ترخيص", "تصرح",
+_CONSENT_TERMS = ("consent", "consentement", "موافقه", "prospecting", "استهداف")
+_DECLARE_TERMS = (
+    "declar", "declare", "declaration", "authorization", "autorisation",
+    "تصريح", "تصرح", "صرح", "نصرح", "ترخيص",
+)
+_PROTECT_TERMS = (
+    "protect", "proteger", "protege", "protection", "securite", "security",
+    "secure", "حمي", "احمي", "نحمي", "حمايه", "امن", "تامين",
+)
+_DPO_TERMS = (
+    "dpo", "data protection officer", "delegue", "مندوب", "register", "registre",
+    "processing register", "registre des activites", "سجل المعالجه", "carnet",
+    "operations log", "log",
+)
+_DATA_TERMS = (
+    "data", "donnees", "personal", "personnelles", "privacy", "vie privee", "anpdp",
+    "18-07", "25-11", "database", "base de donnees", "customer", "customers",
+    "client", "clients", "phone", "telephone", "processing", "traitement",
+    "breach", "leak", "fuite", "معطيات", "بيانات", "شخصيه", "موافقه", "تصريح",
+    "تصرح", "صرح", "ترخيص", "معالجه", "تسريب", "تسرب", "خرق", "اختراق", "نقل",
+    "سحابه", "سحاب", "تخزين", "نخزن", "زباين", "زبائن", "عملاء", "هاتف",
+)
+_ECOMMERCE_TERMS = (
+    "e-commerce", "ecommerce", "18-05", ".dz", "com.dz", "online sale", "sell online",
+    "selling online", "local hosting", "cnrc", "delivery", "website", "marketplace",
+    "online shop", "domain", "vente en ligne", "vendre en ligne", "hebergement",
+    "heberger", "livraison", "boutique", "تجاره الكترونيه", "تجاره", "توصيل",
+    "موقع", "متجر", "نطاق", "بيع", "اونلاين",
+)
+_STARTUP_TERMS = (
+    "label", "startup.dz", "20-254", "علامه", "وسم", "موسسه ناشئه",
+    "شركه ناشئه", "ستارتاب",
+)
+_SCALEUP_TERMS = ("scale-up", "scaleup", "scale up", "25-311")
+_SAS_RE = re.compile(r"(?<![a-z])(?:sas|spas|spasu|22-09)(?![a-z])")
+_FOREIGN_TERMS = (
+    "foreign", "etranger", "اجنبي", "100%", "51/49", "51-49", "aapi", "22-18",
+)
+_AUTO_TERMS = (
+    "auto-entrepreneur", "auto entrepreneur", "autoentrepreneur", "22-23", "anae",
+    "freelance", "مقاول ذاتي",
+)
+_TAX_TERMS = (
+    "tax", "taxes", "impot", "impots", "fiscal", "fiscale", "dgi", "ifu", "tva",
+    "ضريبه", "ضرايب", "ضرائب", "جبايه", "جبائي",
+)
+_COMPANY_TERMS = (
+    "sarl", "eurl", "societe", "company", "incorporate", "incorporer",
+    "creer une entreprise", "creation d'entreprise", "notaire", "statuts",
+    "capital social", "شركه", "تاسيس", "سجل تجاري", "موثق", "راسمال",
+)
+_LABEL_DEADLINE_TERMS = (
+    "deadline", "delai", "review deadline", "committee must respond", "اجل",
+    "رد اللجنه", "اللجنه الوطنيه",
+)
+_ARTICLE_13_RE = re.compile(r"(?:article|art\.?|الماده)\s*13(?![0-9])")
+
+# Order in which multiple applicable topics are reported (keeps answers readable).
+_TOPIC_ORDER = (
+    "sas",
+    "foreign_owner",
+    "startup_label",
+    "label_deadline",
+    "scaleup",
+    "ecommerce",
+    "auto_entrepreneur",
+    "data_db",
+    "data_declare",
+    "data_protect",
+    "data_dpo",
+    "data_transfer",
+    "company_creation",
+    "generic",
 )
 
-# Priority order when several laws apply: data + e-commerce are the most common startup risks.
-_PRIORITY = ("18-07", "18-05", "20-254", "22-09", "22-18", "22-23", "15-20", "25-311", "25-11")
+
+def _has_any(query: str, terms: tuple[str, ...]) -> bool:
+    return any(term in query for term in terms)
 
 
-def _duty_18_07_variant(query_norm: str) -> str | None:
-    if is_breach_query(query_norm):
-        return "breach"
-    if any(k in query_norm for k in _TRANSFER_KEYWORDS):
-        return "transfer"
-    if any(k in query_norm for k in _CONSENT_KEYWORDS):
-        return "consent"
-    if any(k in query_norm for k in _DECLARATION_KEYWORDS):
-        return "declaration"
-    return None
+def _data_penalty_topic(query: str) -> str:
+    """Pick the single offence article matching a penalty question about data processing."""
+    if _has_any(query, _DPO_TERMS):
+        return "data_penalty_dpo"
+    if _has_any(query, _TRANSFER_TERMS):
+        return "data_penalty_transfer"
+    if _has_any(query, _CONSENT_TERMS):
+        return "data_penalty_consent"
+    return "data_penalty_declare"
+
+
+def _data_topic(query: str) -> str:
+    """Pick the most specific lawful-data obligation topic for a non-penalty question."""
+    if _has_any(query, _TRANSFER_TERMS):
+        return "data_transfer"
+    if _has_any(query, _DPO_TERMS):
+        return "data_dpo"
+    if _has_any(query, _PROTECT_TERMS):
+        return "data_protect"
+    if _has_any(query, _DECLARE_TERMS):
+        return "data_declare"
+    return "data_db"
 
 
 def select_duties(
     plan: QueryPlan,
     matched_articles: list[LegalArticle],
-    limit: int = 1,
+    limit: int = 5,
 ) -> list[Duty]:
-    """Pick the most relevant duties for a question (max `limit` laws).
+    """Pick the topic-based duties for a question (up to `limit` topics).
 
-    Domain/keyword routing is preferred over raw FTS article hits, because the FTS
-    layer often returns loosely related laws that would add noise to the short answer.
+    Detection is keyword-based on the normalized question so unrelated FTS hits or
+    broad domain tags (for example English "startup" in a DPO question) do not add
+    laws that are irrelevant to the answer.
     """
     query = normalize_arabic_and_latin(plan.original_query or "")
-    domains = set(plan.all_domains)
-    codes: list[str] = []
 
-    def add(code: str) -> None:
-        if code in DUTIES and code not in codes:
-            codes.append(code)
+    if is_breach_query(query):
+        return [TOPIC_DUTIES["breach"]]
 
-    if "data_protection" in domains or any(
-        k in query
-        for k in (
-            "anpdp", "aws", "cloud", "database", "personal data", "donnees", "معطيات",
-            "بيانات", "dpo", "breach", "privacy", "vie privee", "consent", "consentement",
-            "declar", "تصريح", "ترخيص", "موافقه", "نقل", "خرق",
-        )
-    ):
-        add("18-07")
-    if "ecommerce_digital" in domains or any(
-        k in query
-        for k in (
-            "ecommerce", "e-commerce", "18-05", ".dz", "com.dz", "online sale",
-            "local hosting", "hosting", "تجاره", "موقع", "استضافه", "نطاق", "بيع",
-        )
-    ):
-        add("18-05")
-    if "startup_labels" in domains or any(k in query for k in ("label", "scale-up", "startup.dz", "وسم", "ستارتاب", "علامه")):
-        add("20-254")
-    if any(k in query for k in ("sas", "22-09", "spas")):
-        add("22-09")
-    if any(k in query for k in ("foreign", "etranger", "اجنبي", "100%", "51/49", "aapi")):
-        add("22-18")
-    if any(k in query for k in ("auto-entrepreneur", "auto entrepreneur", "22-23", "freelance", "anae", "مقاول ذاتي")):
-        add("22-23")
-    if "company_creation" in domains or any(
-        k in query for k in ("sarl", "eurl", "spa", "societe", "company", "incorporate", "cnrc", "شركه", "تاسيس")
-    ):
-        add("15-20")
-    if any(
-        k in query
-        for k in (
-            "25-11", "dpo", "data breach", "45 bis", "registre", "سجل", "سجلات",
-            "5 jours", "5 days", "5 ايام",
-        )
-    ):
-        add("25-11")
+    data_signal = _has_any(query, _DATA_TERMS) or _has_any(query, _DPO_TERMS)
+    if _PENALTY_INTENT_RE.search(query) and data_signal:
+        return [TOPIC_DUTIES[_data_penalty_topic(query)]]
 
-    if not codes:
-        for art in matched_articles:
-            add(art.law_code)
+    topics: list[str] = []
 
-    codes.sort(key=lambda c: _PRIORITY.index(c) if c in _PRIORITY else len(_PRIORITY))
-    selected: list[Duty] = []
-    for code in codes[:limit]:
-        duty = DUTIES[code]
-        if code == "18-07":
-            variant = _duty_18_07_variant(query)
-            if variant == "breach":
-                duty = replace(duty, must=_MUST_18_07_BREACH, if_not=_IF_NOT_18_07["breach"])
-            elif variant is not None:
-                duty = replace(duty, if_not=_IF_NOT_18_07[variant])
-        selected.append(duty)
-    return selected
+    def add(topic: str) -> None:
+        if topic not in topics:
+            topics.append(topic)
+
+    if _has_any(query, _FOREIGN_TERMS):
+        add("foreign_owner")
+    if _SAS_RE.search(query):
+        add("sas")
+    if _has_any(query, _SCALEUP_TERMS):
+        add("scaleup")
+    if _has_any(query, _LABEL_DEADLINE_TERMS) and (
+        "20-254" in query or _ARTICLE_13_RE.search(query) or _has_any(query, _STARTUP_TERMS)
+    ):
+        add("label_deadline")
+    elif _has_any(query, _STARTUP_TERMS):
+        add("startup_label")
+    if _has_any(query, _ECOMMERCE_TERMS):
+        add("ecommerce")
+    if _has_any(query, _AUTO_TERMS):
+        add("auto_entrepreneur")
+    if data_signal:
+        add(_data_topic(query))
+    if not topics and _has_any(query, _TAX_TERMS):
+        add("auto_entrepreneur")
+    if not topics and _has_any(query, _COMPANY_TERMS):
+        add("company_creation")
+    if not topics:
+        add("generic")
+
+    topics.sort(key=lambda t: _TOPIC_ORDER.index(t) if t in _TOPIC_ORDER else len(_TOPIC_ORDER))
+    return [TOPIC_DUTIES[t] for t in topics[:limit]]
 
 
 def duties_for_laws(law_codes: list[str], lang: Lang) -> tuple[str, str]:

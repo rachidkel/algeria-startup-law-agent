@@ -252,6 +252,21 @@ class StartupLawAgent:
                         resolved.append(art)
         return resolved
 
+    def _articles_for_duties(self, duties: list[Duty]) -> list[LegalArticle] | None:
+        """Return only the articles backing the selected topics, in topic order."""
+        wanted: list[tuple[str, str]] = []
+        for duty in duties:
+            for pair in duty.articles:
+                if pair not in wanted:
+                    wanted.append(pair)
+        if not wanted:
+            if duties and all(d.topic == "generic" for d in duties):
+                return []
+            return None
+        by_key = {(a.law_code, a.article): a for a in self.article_store.all_articles()}
+        resolved = [by_key[pair] for pair in wanted if pair in by_key]
+        return resolved or None
+
     def ask(
         self,
         query: str,
@@ -331,6 +346,11 @@ class StartupLawAgent:
         results: list[RetrievalResult] = self.retriever.retrieve_plan(plan, top_k=effective_k)
         matched_articles = self._gather_articles(cleaned, [sq.text for sq in plan.sub_queries])
 
+        duties = select_duties(plan, matched_articles, limit=5)
+        topic_articles = self._articles_for_duties(duties)
+        if topic_articles is not None:
+            matched_articles = topic_articles
+
         answer, mode, fallback_reason = generate_answer(
             settings=self.settings,
             system_prompt=self.system_prompt,
@@ -344,8 +364,6 @@ class StartupLawAgent:
             on_delta=on_delta,
         )
 
-        duty_limit = 2 if (plan.is_complex and len(plan.sub_queries) >= 3) else 1
-        duties = select_duties(plan, matched_articles, limit=duty_limit)
         matched_keys = {(a.law_code, a.article) for a in matched_articles}
         verification_articles = matched_articles + [
             a for a in self._duty_evidence_articles(duties) if (a.law_code, a.article) not in matched_keys
@@ -368,11 +386,19 @@ class StartupLawAgent:
             label = f"Law/Decree {art.law_code} (Art. {art.article})"
             if label not in citations:
                 citations.append(label)
-            if art.portal and art.portal not in portals:
+            if mode != "offline" and art.portal and art.portal not in portals:
                 portals.append(art.portal)
+        for duty in duties:
+            for p in duty.portals:
+                if p not in portals:
+                    portals.append(p)
         for res in results:
             c: LegalChunk = res.chunk
             sections.append(f"{c.title} :: {c.section}")
+            if mode == "offline" and not c.doc_id.startswith("custom_"):
+                # Offline citations/portals follow the selected topic only, not every
+                # loosely retrieved chunk (avoids unrelated laws in short answers).
+                continue
             for t in c.legal_texts:
                 if t not in citations:
                     citations.append(t)
