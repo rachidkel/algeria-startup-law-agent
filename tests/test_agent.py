@@ -361,6 +361,10 @@ def test_sqlite_article_store_and_exact_article_lookup(tmp_path: Path) -> None:
     m2 = store.lookup_exact("Article 45 bis 8 of Law 25-11")
     assert any(a.law_code == "25-11" and "45" in a.article for a in m2)
 
+    # Exact automated-operations-log query (Law 25-11 Art. 41 bis 3)
+    m3 = store.lookup_exact("Article 41 bis 3 of Law 25-11")
+    assert any(a.law_code == "25-11" and a.article == "41 bis 3" for a in m3)
+
     # FTS5 multilingual search
     fts_hits = store.search_fts("التجارة الإلكترونية التوطين", limit=3)
     assert any(a.law_code == "18-05" for a in fts_hits)
@@ -575,8 +579,8 @@ def test_manifest_and_docs_use_honest_review_status() -> None:
     assert "last_verified" not in manifest
 
     review = manifest["source_review"]
-    assert review["article_records_total"] == 36
-    assert review["article_records_compared_with_joradp"] == 33
+    assert review["article_records_total"] == 37
+    assert review["article_records_compared_with_joradp"] == 34
     assert review["article_records_not_compared_with_joradp"] == 3
     compared = " ".join(review["compared_with_joradp"])
     not_compared = " ".join(review["not_compared_with_joradp"])
@@ -628,13 +632,14 @@ def test_manifest_and_docs_use_honest_review_status() -> None:
         "What Was Collected & Verified",
         "Verified Arabic legal reference guides",
         "36 verified article records",
+        "33 compared with official JORADP texts",
         "manifest `last_verified`",
         "34 core automated tests",
         "22-question golden",
         "22/22 golden questions",
     ):
         assert stale not in readme, stale
-    assert "33" in readme and "36" in readme
+    assert "34" in readme and "37" in readme
     assert "last_reviewed" in readme
     assert "classifier" in readme.lower()
 
@@ -676,3 +681,224 @@ def test_kb_loader_accepts_legacy_manifest_and_header_fields(tmp_path: Path) -> 
     custom = [c for c in chunks if c.doc_id == "custom_note"]
     assert custom and custom[0].last_reviewed == "2025-03-03"
     assert custom[0].review_status == "custom_user_data"
+
+
+def test_law_25_11_dpo_register_and_log_in_database_and_personal_data_answers() -> None:
+    agent = _offline_agent()
+
+    cases = (
+        (
+            "Do I need to declare my customer database to the ANPDP?",
+            "en",
+            (
+                "designate a data protection officer",
+                "contact details to the anpdp",
+                "art. 41 bis",
+                "processing register",
+                "art. 41 bis 2",
+                "automated operations log",
+                "art. 41 bis 3",
+            ),
+            ("where required",),
+        ),
+        (
+            "How should I protect personal data?",
+            "en",
+            (
+                "designate a data protection officer",
+                "contact details to the anpdp",
+                "art. 41 bis",
+                "processing register",
+                "art. 41 bis 2",
+                "automated operations log",
+                "art. 41 bis 3",
+            ),
+            ("where required",),
+        ),
+        (
+            "Est-ce que je dois déclarer mes données clients à l'ANPDP ?",
+            "fr",
+            (
+                "délégué à la protection des données",
+                "coordonnées à l'anpdp",
+                "art. 41 bis",
+                "registre des activités de traitement",
+                "art. 41 bis 2",
+                "carnet automatisé des opérations de traitement",
+                "art. 41 bis 3",
+            ),
+            ("where required", "le cas échéant"),
+        ),
+        (
+            "Comment protéger les données personnelles ?",
+            "fr",
+            (
+                "délégué à la protection des données",
+                "coordonnées à l'anpdp",
+                "art. 41 bis",
+                "registre des activités de traitement",
+                "art. 41 bis 2",
+                "carnet automatisé des opérations de traitement",
+                "art. 41 bis 3",
+            ),
+            ("where required", "le cas échéant"),
+        ),
+        (
+            "هل يجب التصريح بقاعدة بيانات الزبائن لدى ANPDP؟",
+            "ar",
+            (
+                "تعيين مندوب لحماية المعطيات",
+                "معلومات الاتصال به",
+                "المادة 41 مكرر",
+                "سجل أنشطة المعالجة",
+                "المادة 41 مكرر 2",
+                "سجل آلي لعمليات المعالجة",
+                "المادة 41 مكرر 3",
+            ),
+            ("عند الاقتضاء", "DPO"),
+        ),
+        (
+            "كيف أحمي المعطيات الشخصية؟",
+            "ar",
+            (
+                "تعيين مندوب لحماية المعطيات",
+                "معلومات الاتصال به",
+                "المادة 41 مكرر",
+                "سجل أنشطة المعالجة",
+                "المادة 41 مكرر 2",
+                "سجل آلي لعمليات المعالجة",
+                "المادة 41 مكرر 3",
+            ),
+            ("عند الاقتضاء", "DPO"),
+        ),
+        (
+            "واش لازم نصرح بقاعدة بيانات الزبائن لدى ANPDP؟",
+            "ary-dz",
+            (
+                "تعيين مندوب لحماية المعطيات",
+                "معلومات الاتصال به",
+                "المادة 41 مكرر",
+                "سجل أنشطة المعالجة",
+                "المادة 41 مكرر 2",
+                "سجل آلي لعمليات المعالجة",
+                "المادة 41 مكرر 3",
+            ),
+            ("عند الاقتضاء", "DPO"),
+        ),
+        (
+            "كيفاش نحمي المعطيات الشخصية؟",
+            "ary-dz",
+            (
+                "تعيين مندوب لحماية المعطيات",
+                "معلومات الاتصال به",
+                "المادة 41 مكرر",
+                "سجل أنشطة المعالجة",
+                "المادة 41 مكرر 2",
+                "سجل آلي لعمليات المعالجة",
+                "المادة 41 مكرر 3",
+            ),
+            ("عند الاقتضاء", "DPO"),
+        ),
+    )
+
+    for question, expected_lang, required, forbidden in cases:
+        res = agent.ask(question, history=[])
+        assert not res.refused, question
+        assert res.mode == "offline", question
+        assert res.language == expected_lang, question
+        lines = [ln for ln in res.answer.splitlines() if ln.strip()]
+        assert len(lines) == 4, question
+        low = res.answer.lower()
+        for phrase in required:
+            assert phrase in low, f"{question}: missing {phrase!r}"
+        for phrase in forbidden:
+            if expected_lang in ("ar", "ary-dz"):
+                assert phrase not in res.answer, f"{question}: forbidden {phrase!r}"
+            else:
+                assert phrase not in low, f"{question}: forbidden {phrase!r}"
+
+
+def test_law_25_11_no_invented_penalty_for_missing_dpo_register_or_log() -> None:
+    agent = _offline_agent()
+
+    cases = (
+        (
+            "What is the penalty for not designating a DPO or keeping a processing register?",
+            "en",
+            "no specific penalty",
+        ),
+        (
+            "Quelle est la sanction si je ne désigne pas de DPO ou ne tiens pas de registre ?",
+            "fr",
+            "aucune peine spécifique",
+        ),
+        (
+            "ما هي العقوبة إذا لم أعين مندوباً أو لم أمسك سجل المعالجة؟",
+            "ar",
+            "لا ينص القانون 25-11 على عقوبة محددة",
+        ),
+        (
+            "واش هي العقوبة إذا ما عينتش مندوب ولا مسكت سجل المعالجة؟",
+            "ary-dz",
+            "لا ينص القانون 25-11 على عقوبة محددة",
+        ),
+    )
+    for question, expected_lang, expected_phrase in cases:
+        res = agent.ask(question, history=[])
+        assert not res.refused, question
+        assert res.mode == "offline", question
+        assert res.language == expected_lang, question
+        lines = [ln for ln in res.answer.splitlines() if ln.strip()]
+        assert len(lines) == 4, question
+        assert expected_phrase in res.answer.lower() or expected_phrase in res.answer, question
+        assert res.unverified_citations == (), question
+
+
+def test_law_25_11_knowledge_and_prompt_document_new_articles() -> None:
+    from src.config import BASE_DIR, KNOWLEDGE_DIR
+
+    en_doc = (KNOWLEDGE_DIR / "03_data_protection_18_07_25_11.md").read_text(encoding="utf-8")
+    ar_doc = (KNOWLEDGE_DIR / "ar_02_data_protection_and_ecommerce.md").read_text(encoding="utf-8")
+    prompt = (BASE_DIR / "prompts" / "system_prompt.md").read_text(encoding="utf-8")
+
+    assert "where required" not in en_doc.lower()
+    assert "where required" not in prompt.lower()
+    assert "Art. 2" in en_doc and "Articles 3 and 6" in en_doc
+    low_en = en_doc.lower()
+    for term in (
+        "biometric data",
+        "profiling",
+        "pseudonymisation",
+        "competent authority",
+        "personal data breach",
+        "international organisation",
+        "national defence and national security",
+    ):
+        assert term in low_en, term
+    assert "Article 27 bis" in en_doc and "regional poles" in en_doc
+    assert "Art. 41 bis" in en_doc
+    assert "Art. 41 bis 2" in en_doc and "Art. 41 bis 3" in en_doc
+    assert "automated operations log" in low_en
+    assert "no specific penalty" in low_en
+
+    assert "المادة 2" in ar_doc and "المادتين 3 و6" in ar_doc
+    for term in (
+        "المعطيات البيومترية",
+        "التنميط",
+        "إخفاء الهوية",
+        "السلطة المختصة",
+        "المنظمة الدولية",
+        "الدفاع والأمن الوطنيين",
+    ):
+        assert term in ar_doc, term
+    assert "المادة 27 مكرر" in ar_doc and "أقطاب جهوية" in ar_doc
+    assert "المادة 41 مكرر 2" in ar_doc and "المادة 41 مكرر 3" in ar_doc
+    assert "السجل الآلي" in ar_doc
+    assert "لا ينص القانون 25-11 على عقوبة محددة" in ar_doc
+    assert "بمعلومات الاتصال به عند الاقتضاء" not in ar_doc
+
+    assert "must designate a DPO" in prompt
+    assert "Art. 27 bis" in prompt
+    assert "41 bis 2" in prompt and "41 bis 3" in prompt
+    assert "automated operations log" in prompt.lower()
+    assert "no specific penalty" in prompt.lower()

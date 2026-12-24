@@ -816,7 +816,10 @@ _BREACH_ANSWERS: dict[str, dict[str, str]] = {
         "must": (
             "If you are not such a provider, Article 43 may not apply to you: secure the data "
             "(Art. 38), record what happened (the facts, their effects and the measures taken), and "
-            "ask a lawyer whether to notify the ANPDP or affected customers."
+            "ask a lawyer whether to notify the ANPDP or affected customers. Every controller must "
+            "also designate a DPO and send their contact details to the ANPDP (Art. 41 bis), keep a "
+            "processing register (Art. 41 bis 2) and an automated operations log (Art. 41 bis 3); "
+            "Law 25-11 states no specific penalty for missing these."
         ),
         "if_not": (
             "For a provider covered by Art. 43, failure to notify faces imprisonment of 1–3 years "
@@ -825,9 +828,9 @@ _BREACH_ANSWERS: dict[str, dict[str, str]] = {
             "DZD (Art. 65)."
         ),
         "refs": (
-            "Law 18-07 (Arts. 38, 43, 65, 66); the Art. 45 bis 8 5-day deadline applies only "
-            "to law-enforcement processing, not to startups | `https://espace-rt.anpdp.dz/` | "
-            "`https://www.joradp.dz/`"
+            "Laws 18-07 and 25-11 (Arts. 38, 43, 65, 66; 41 bis, 41 bis 2, 41 bis 3); the "
+            "Art. 45 bis 8 5-day deadline applies only to law-enforcement processing, not to "
+            "startups | `https://espace-rt.anpdp.dz/` | `https://www.joradp.dz/`"
         ),
     },
     "fr": {
@@ -842,7 +845,10 @@ _BREACH_ANSWERS: dict[str, dict[str, str]] = {
             "Si vous n'êtes pas un tel fournisseur, l'article 43 peut ne pas s'appliquer à vous : "
             "sécurisez les données (art. 38), consignez ce qui s'est passé (les faits, leurs effets "
             "et les mesures prises) et demandez à un avocat s'il faut notifier l'ANPDP ou les "
-            "clients concernés."
+            "clients concernés. Tout responsable du traitement doit aussi désigner un DPO et "
+            "communiquer ses coordonnées à l'ANPDP (Art. 41 bis), tenir un registre des activités de "
+            "traitement (Art. 41 bis 2) et un carnet automatisé des opérations de traitement "
+            "(Art. 41 bis 3) ; la loi 25-11 ne prévoit aucune peine spécifique pour ces manquements."
         ),
         "if_not": (
             "Pour un fournisseur visé par l'Art. 43, le défaut de notification encourt 1 à 3 ans "
@@ -851,9 +857,9 @@ _BREACH_ANSWERS: dict[str, dict[str, str]] = {
             "encourt une amende de 200 000 à 500 000 DZD (art. 65)."
         ),
         "refs": (
-            "Loi 18-07 (art. 38, 43, 65, 66) ; le délai de 5 jours de l'art. 45 bis 8 ne s'applique "
-            "qu'aux traitements des autorités répressives, pas aux startups | "
-            "`https://espace-rt.anpdp.dz/` | `https://www.joradp.dz/`"
+            "Lois 18-07 et 25-11 (art. 38, 43, 65, 66 ; 41 bis, 41 bis 2, 41 bis 3) ; le délai de "
+            "5 jours de l'art. 45 bis 8 ne s'applique qu'aux traitements des autorités répressives, "
+            "pas aux startups | `https://espace-rt.anpdp.dz/` | `https://www.joradp.dz/`"
         ),
     },
     "ar": {
@@ -866,7 +872,10 @@ _BREACH_ANSWERS: dict[str, dict[str, str]] = {
         "must": (
             "إن لم تكن مقدم خدمات من هذا النوع، فقد لا تنطبق عليك المادة 43: أمّن المعطيات "
             "(المادة 38)، وسجّل ما حدث (الوقائع وآثارها والتدابير المتخذة)، واستشر محامياً حول "
-            "ما إذا كان يجب إخطار ANPDP أو الزبائن المعنيين."
+            "ما إذا كان يجب إخطار ANPDP أو الزبائن المعنيين. وعلى كل مسؤول عن المعالجة أيضاً "
+            "تعيين مندوب لحماية المعطيات وإبلاغ ANPDP بمعلومات الاتصال به (المادة 41 مكرر)، ومسك "
+            "سجل أنشطة المعالجة (المادة 41 مكرر 2) وسجل آلي لعمليات المعالجة (المادة 41 مكرر 3)؛ "
+            "ولا ينص القانون 25-11 على عقوبة محددة عند الإخلال بهذه الالتزامات."
         ),
         "if_not": (
             "على مقدم الخدمات المشمول بالمادة 43، عدم الإخطار يعاقب بالحبس من 1 إلى 3 سنوات "
@@ -875,9 +884,9 @@ _BREACH_ANSWERS: dict[str, dict[str, str]] = {
             "500,000 دج (المادة 65)."
         ),
         "refs": (
-            "القانون 18-07 (المواد 38 و43 و65 و66)؛ المادة 45 مكرر 8 (أجل 5 أيام) تخص فقط "
-            "معالجة الجهات المكلفة بإنفاذ القانون ولا تخص الشركات الناشئة | "
-            "`https://espace-rt.anpdp.dz/` | `https://www.joradp.dz/`"
+            "القانونان 18-07 و25-11 (المواد 38 و43 و65 و66؛ 41 مكرر و41 مكرر 2 و41 مكرر 3)؛ "
+            "المادة 45 مكرر 8 (أجل 5 أيام) تخص فقط معالجة الجهات المكلفة بإنفاذ القانون ولا تخص "
+            "الشركات الناشئة | `https://espace-rt.anpdp.dz/` | `https://www.joradp.dz/`"
         ),
     },
 }
@@ -1109,7 +1118,10 @@ def generate_answer(
             "not apply: secure the data (Art. 38), record what happened, and ask a lawyer whether "
             "to notify the ANPDP or affected customers. Line 3 may mention the Art. 66 penalty "
             "ONLY for providers covered by Art. 43; the Art. 65 security fine may apply to any "
-            "controller. Do not present the 5-day deadline (Art. 45 bis 8) as applying to "
+            "controller. Every controller must also designate a DPO and send their contact details "
+            "to the ANPDP (Art. 41 bis), keep a processing register (Art. 41 bis 2) and an "
+            "automated operations log (Art. 41 bis 3); Law 25-11 states no specific penalty for "
+            "missing these. Do not present the 5-day deadline (Art. 45 bis 8) as applying to "
             "startups; it covers law-enforcement processing only. Do not lead with a declaration "
             "duty or e-commerce/general terms of sale.\n"
         )

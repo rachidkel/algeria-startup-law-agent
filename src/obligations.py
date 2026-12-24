@@ -37,26 +37,36 @@ DUTIES: dict[str, Duty] = {
         law_code="18-07",
         must={
             "en": (
-                "Get explicit consent (Art. 7), declare the processing to the ANPDP on "
-                "espace-rt.anpdp.dz before starting (Arts. 12–13), apply appropriate security "
-                "measures (Art. 38), and get prior ANPDP authorization before any transfer abroad "
-                "(Arts. 44–45); the Art. 43 breach notice applies to service providers on public "
-                "electronic communications networks open to the public (Law 25-11 did not widen it)."
+                "The controller must designate a data protection officer (DPO) and send their contact "
+                "details to the ANPDP (Art. 41 bis), keep a processing register (Art. 41 bis 2) and "
+                "an automated operations log (Art. 41 bis 3), get explicit consent (Art. 7), declare "
+                "the processing to the ANPDP on espace-rt.anpdp.dz before starting (Arts. 12–13), "
+                "apply appropriate security measures (Art. 38), and get prior ANPDP authorization "
+                "before any transfer abroad (Arts. 44–45); the Art. 43 breach notice applies to "
+                "service providers on public electronic communications networks open to the public "
+                "(Law 25-11 did not widen it)."
             ),
             "fr": (
-                "Recueillir le consentement explicite (Art. 7), déclarer le traitement à l'ANPDP "
-                "sur espace-rt.anpdp.dz avant de commencer (Art. 12-13), appliquer des mesures de "
-                "sécurité appropriées (Art. 38) et obtenir l'autorisation préalable de l'ANPDP avant "
-                "tout transfert à l'étranger (Art. 44-45) ; la notification de violation de l'Art. 43 "
-                "vise les fournisseurs de services sur les réseaux de communications électroniques "
-                "ouverts au public (la loi 25-11 ne l'a pas élargie)."
+                "Le responsable du traitement doit désigner un délégué à la protection des données "
+                "(DPO) et communiquer ses coordonnées à l'ANPDP (Art. 41 bis), tenir un registre des "
+                "activités de traitement (Art. 41 bis 2) et un carnet automatisé des opérations de "
+                "traitement (Art. 41 bis 3), recueillir le consentement explicite (Art. 7), déclarer "
+                "le traitement à l'ANPDP sur espace-rt.anpdp.dz avant de commencer (Art. 12-13), "
+                "appliquer des mesures de sécurité appropriées (Art. 38) et obtenir l'autorisation "
+                "préalable de l'ANPDP avant tout transfert à l'étranger (Art. 44-45) ; la "
+                "notification de violation de l'Art. 43 vise les fournisseurs de services sur les "
+                "réseaux de communications électroniques ouverts au public (la loi 25-11 ne l'a pas "
+                "élargie)."
             ),
             "ar": (
-                "احصل على موافقة صريحة (المادة 7)، صرّح بالمعالجة لدى ANPDP عبر "
-                "espace-rt.anpdp.dz قبل البدء (المادتان 12-13)، اتخذ تدابير أمنية ملائمة "
-                "(المادة 38)، واحصل على ترخيص مسبق من ANPDP قبل أي نقل إلى الخارج (المادتان 44-45)؛ "
-                "أما الإخطار بالخرق وفق المادة 43 فيخص مقدمي الخدمات على شبكات الاتصالات "
-                "الإلكترونية المفتوحة للجمهور (ولم يوسّع القانون 25-11 نطاقه)."
+                "يجب على المسؤول عن المعالجة تعيين مندوب لحماية المعطيات وإبلاغ ANPDP بمعلومات "
+                "الاتصال به (المادة 41 مكرر)، ومسك سجل أنشطة المعالجة (المادة 41 مكرر 2) وسجل آلي "
+                "لعمليات المعالجة (المادة 41 مكرر 3)، والحصول على موافقة صريحة (المادة 7)، "
+                "والتصريح بالمعالجة لدى ANPDP عبر espace-rt.anpdp.dz قبل البدء (المادتان 12-13)، "
+                "واتخاذ تدابير أمنية ملائمة (المادة 38)، والحصول على ترخيص مسبق من ANPDP قبل أي "
+                "نقل إلى الخارج (المادتان 44-45)؛ أما الإخطار بالخرق وفق المادة 43 فيخص مقدمي "
+                "الخدمات على شبكات الاتصالات الإلكترونية المفتوحة للجمهور (ولم يوسّع القانون "
+                "25-11 نطاقه)."
             ),
         },
         if_not={
@@ -66,7 +76,9 @@ DUTIES: dict[str, Duty] = {
                 "breach under Art. 43 (Art. 66); "
                 "1–3 years and 100,000–300,000 DZD for processing without consent (Art. 55); "
                 "2–5 years and 200,000–500,000 DZD without declaration/authorization (Art. 56); "
-                "1–5 years and 500,000–1,000,000 DZD for unlawful transfer abroad (Art. 67)."
+                "1–5 years and 500,000–1,000,000 DZD for unlawful transfer abroad (Art. 67). "
+                "Law 25-11 states no specific penalty for failing to designate a DPO or keep the "
+                "processing register or automated operations log."
             ),
             "fr": (
                 "Amende de 200 000 à 500 000 DZD pour manquement aux obligations de sécurité ou "
@@ -74,7 +86,9 @@ DUTIES: dict[str, Duty] = {
                 "de services qui omet de notifier une violation au titre de l'Art. 43 (Art. 66) ; "
                 "1 à 3 ans et 100 000 à 300 000 DZD pour traitement sans consentement (Art. 55) ; "
                 "2 à 5 ans et 200 000 à 500 000 DZD sans déclaration ou autorisation (Art. 56) ; "
-                "1 à 5 ans et 500 000 à 1 000 000 DZD pour transfert illicite à l'étranger (Art. 67)."
+                "1 à 5 ans et 500 000 à 1 000 000 DZD pour transfert illicite à l'étranger (Art. 67). "
+                "La loi 25-11 ne prévoit aucune peine spécifique en cas de défaut de désignation "
+                "d'un DPO ou de tenue du registre de traitement ou du carnet automatisé des opérations."
             ),
             "ar": (
                 "غرامة من 200,000 إلى 500,000 دج عن الإخلال بواجبات الأمن أو الحفظ (المادة 65)؛ "
@@ -82,7 +96,9 @@ DUTIES: dict[str, Duty] = {
                 "بالخرق وفق المادة 43 (المادة 66)؛ الحبس من 1 إلى 3 سنوات وغرامة من 100,000 إلى "
                 "300,000 دج عن المعالجة دون موافقة (المادة 55)؛ الحبس من 2 إلى 5 سنوات وغرامة من "
                 "200,000 إلى 500,000 دج دون تصريح أو ترخيص (المادة 56)؛ والحبس من 1 إلى 5 سنوات "
-                "وغرامة من 500,000 إلى 1,000,000 دج عن النقل غير القانوني إلى الخارج (المادة 67)."
+                "وغرامة من 500,000 إلى 1,000,000 دج عن النقل غير القانوني إلى الخارج (المادة 67). "
+                "ولا ينص القانون 25-11 على عقوبة محددة عند عدم تعيين مندوب حماية المعطيات أو عدم "
+                "مسك سجل المعالجة أو السجل الآلي لعمليات المعالجة."
             ),
         },
     ),
@@ -90,47 +106,54 @@ DUTIES: dict[str, Duty] = {
         law_code="25-11",
         must={
             "en": (
-                "Designate a DPO and notify the ANPDP of their contact details (Arts. 41 bis–41 bis 1), "
-                "and keep paper or electronic processing registers available to the ANPDP on request "
-                "(Arts. 41 bis 2–41 bis 3); the 5-day breach deadline (Art. 45 bis 8) and DPIA apply "
-                "only to Title V bis law-enforcement processing, while Art. 43 (immediate breach "
-                "notice, addressed to service providers on public electronic communications networks "
-                "open to the public; not widened by Law 25-11) remains unchanged."
+                "The controller must designate a data protection officer (DPO) and send their contact "
+                "details to the ANPDP (Art. 41 bis), keep a processing register (Art. 41 bis 2) and "
+                "an automated operations log (Art. 41 bis 3); the 5-day breach deadline (Art. 45 bis 8) "
+                "and DPIA apply only to Title V bis law-enforcement processing, while Art. 43 "
+                "(immediate breach notice, addressed to service providers on public electronic "
+                "communications networks open to the public; not widened by Law 25-11) remains "
+                "unchanged."
             ),
             "fr": (
-                "Désigner un DPO et communiquer ses coordonnées à l'ANPDP (Art. 41 bis et 41 bis 1), "
-                "tenir des registres de traitement papier ou électroniques mis à disposition de "
-                "l'ANPDP sur demande (Art. 41 bis 2 et 41 bis 3) ; le délai de notification de "
-                "5 jours (Art. 45 bis 8) et l'AIPD ne s'appliquent qu'aux traitements du Titre V bis "
-                "réservés aux autorités répressives, tandis que l'Art. 43 (notification immédiate, "
-                "adressée aux fournisseurs de services sur les réseaux de communications "
-                "électroniques ouverts au public, non élargi par la loi 25-11) reste inchangé."
+                "Le responsable du traitement doit désigner un délégué à la protection des données "
+                "(DPO) et communiquer ses coordonnées à l'ANPDP (Art. 41 bis), tenir un registre des "
+                "activités de traitement (Art. 41 bis 2) et un carnet automatisé des opérations de "
+                "traitement (Art. 41 bis 3) ; le délai de notification de 5 jours (Art. 45 bis 8) et "
+                "l'AIPD ne s'appliquent qu'aux traitements du Titre V bis réservés aux autorités "
+                "répressives, tandis que l'Art. 43 (notification immédiate, adressée aux "
+                "fournisseurs de services sur les réseaux de communications électroniques ouverts au "
+                "public, non élargi par la loi 25-11) reste inchangé."
             ),
             "ar": (
-                "عيّن مندوباً لحماية المعطيات وأبلغ ANPDP بمعلومات الاتصال به (المادتان 41 مكرر "
-                "و41 مكرر 1)، وامسك سجلات المعالجة ورقياً أو إلكترونياً وضَعها تحت تصرف ANPDP عند "
-                "الطلب (المادتان 41 مكرر 2 و41 مكرر 3)؛ أما أجل الإخطار بالخرق خلال 5 أيام "
-                "(المادة 45 مكرر 8) وتقييم الأثر فيقتصران على معالجة العنوان الخامس مكرر الخاصة "
-                "بالجهات المكلفة بإنفاذ القانون، بينما تبقى المادة 43 (الإخطار الفوري، الموجه "
-                "لمقدمي الخدمات على شبكات الاتصالات الإلكترونية المفتوحة للجمهور، والذي لم يوسّعه "
+                "يجب على المسؤول عن المعالجة تعيين مندوب لحماية المعطيات وإبلاغ ANPDP بمعلومات "
+                "الاتصال به (المادة 41 مكرر)، ومسك سجل أنشطة المعالجة (المادة 41 مكرر 2) وسجل آلي "
+                "لعمليات المعالجة (المادة 41 مكرر 3)؛ أما أجل الإخطار بالخرق خلال 5 أيام (المادة "
+                "45 مكرر 8) وتقييم الأثر فيقتصران على معالجة العنوان الخامس مكرر الخاصة بالجهات "
+                "المكلفة بإنفاذ القانون، بينما تبقى المادة 43 (الإخطار الفوري، الموجه لمقدمي "
+                "الخدمات على شبكات الاتصالات الإلكترونية المفتوحة للجمهور، والذي لم يوسّعه "
                 "القانون 25-11) دون تغيير."
             ),
         },
         if_not={
             "en": (
-                "Law 25-11 creates no separate penalty of its own: breaches are sanctioned under "
-                "Law 18-07 as amended (e.g., failure to notify a breach under Art. 43: Art. 66 — "
-                "1–3 years and 100,000–300,000 DZD or either of those penalties)."
+                "Law 25-11 creates no separate penalty of its own and states no specific penalty for "
+                "failing to designate a DPO or keep the processing register or automated operations "
+                "log; existing Law 18-07 penalties remain (e.g., failure to notify a breach under "
+                "Art. 43: Art. 66 — 1–3 years and 100,000–300,000 DZD or either of those penalties)."
             ),
             "fr": (
-                "La loi 25-11 ne prévoit pas de peine propre : les manquements sont sanctionnés "
-                "sous la loi 18-07 modifiée (ex. défaut de notification d'une violation au titre "
-                "de l'Art. 43 : Art. 66 — 1 à 3 ans et 100 000 à 300 000 DZD ou l'une de ces peines)."
+                "La loi 25-11 ne prévoit pas de peine propre et ne prévoit aucune peine spécifique "
+                "en cas de défaut de désignation d'un DPO ou de tenue du registre de traitement ou "
+                "du carnet automatisé des opérations ; les peines existantes de la loi 18-07 "
+                "demeurent (ex. défaut de notification d'une violation au titre de l'Art. 43 : "
+                "Art. 66 — 1 à 3 ans et 100 000 à 300 000 DZD ou l'une de ces peines)."
             ),
             "ar": (
-                "القانون 25-11 لا ينص على عقوبة جزائية مستقلة: تُطبَّق عقوبات القانون 18-07 "
-                "المعدّل (مثل عدم الإخطار بالخرق وفق المادة 43: المادة 66 — الحبس من 1 إلى 3 "
-                "سنوات وغرامة من 100,000 إلى 300,000 دج أو إحدى هاتين العقوبتين)."
+                "القانون 25-11 لا ينص على عقوبة جزائية مستقلة ولا على عقوبة محددة عند عدم تعيين "
+                "مندوب حماية المعطيات أو عدم مسك سجل المعالجة أو السجل الآلي لعمليات المعالجة؛ "
+                "وتبقى عقوبات القانون 18-07 قائمة (مثل عدم الإخطار بالخرق وفق المادة 43: المادة "
+                "66 — الحبس من 1 إلى 3 سنوات وغرامة من 100,000 إلى 300,000 دج أو إحدى هاتين "
+                "العقوبتين)."
             ),
         },
     ),
@@ -461,7 +484,10 @@ _MUST_18_07_BREACH: dict[str, str] = {
         "breach may affect their private life (unless the ANPDP finds appropriate protection "
         "measures were taken), and keep an up-to-date breach inventory. If you are not such a "
         "provider, Art. 43 may not apply to you: secure the data (Art. 38), record what happened, "
-        "and ask a lawyer whether to notify the ANPDP or affected customers."
+        "and ask a lawyer whether to notify the ANPDP or affected customers. Every controller must "
+        "also designate a DPO and send their contact details to the ANPDP (Art. 41 bis), keep a "
+        "processing register (Art. 41 bis 2) and an automated operations log (Art. 41 bis 3); "
+        "Law 25-11 states no specific penalty for missing these."
     ),
     "fr": (
         "Si vous êtes un fournisseur de services sur les réseaux de communications électroniques "
@@ -470,14 +496,21 @@ _MUST_18_07_BREACH: dict[str, str] = {
         "protection appropriées constatées par l'ANPDP), et tenez à jour un inventaire des "
         "violations. Si vous n'êtes pas un tel fournisseur, l'Art. 43 peut ne pas s'appliquer à "
         "vous : sécurisez les données (Art. 38), consignez ce qui s'est passé et demandez à un "
-        "avocat s'il faut notifier l'ANPDP ou les clients concernés."
+        "avocat s'il faut notifier l'ANPDP ou les clients concernés. Tout responsable du traitement "
+        "doit aussi désigner un DPO et communiquer ses coordonnées à l'ANPDP (Art. 41 bis), tenir "
+        "un registre des activités de traitement (Art. 41 bis 2) et un carnet automatisé des "
+        "opérations de traitement (Art. 41 bis 3) ; la loi 25-11 ne prévoit aucune peine "
+        "spécifique pour ces manquements."
     ),
     "ar": (
         "إن كنت مقدم خدمات على شبكات الاتصالات الإلكترونية المفتوحة للجمهور (المادة 43)، "
         "فأخطر ANPDP فوراً وأعلم الشخص المعني عندما قد يمس الخرق حياته الخاصة (ما لم تثبت السلطة "
         "اتخاذ تدابير حماية ملائمة)، وامسك جرداً محيَّناً بالخرق. وإن لم تكن كذلك، فقد لا تنطبق "
         "عليك المادة 43: أمّن المعطيات (المادة 38)، وسجّل ما حدث، واستشر محامياً حول ما إذا كان "
-        "يجب إخطار ANPDP أو الزبائن المعنيين."
+        "يجب إخطار ANPDP أو الزبائن المعنيين. وعلى كل مسؤول عن المعالجة أيضاً تعيين مندوب لحماية "
+        "المعطيات وإبلاغ ANPDP بمعلومات الاتصال به (المادة 41 مكرر)، ومسك سجل أنشطة المعالجة "
+        "(المادة 41 مكرر 2) وسجل آلي لعمليات المعالجة (المادة 41 مكرر 3)؛ ولا ينص القانون 25-11 "
+        "على عقوبة محددة عند الإخلال بهذه الالتزامات."
     ),
 }
 

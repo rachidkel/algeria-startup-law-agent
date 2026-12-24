@@ -223,6 +223,17 @@
     "law_code": "25-11",
     "law_name": "Law No. 25-11 (24 July 2025) amending and supplementing Law 18-07",
     "law_name_ar": "القانون رقم 25-11 المؤرخ في 24 يوليو 2025 المعدّل والمتمّم للقانون 18-07",
+    "article": "41 bis 3",
+    "title_en": "Automated Operations Log (Controller & Processor)",
+    "title_ar": "المادة 41 مكرر 3: السجل الآلي لعمليات معالجة المعطيات الشخصية",
+    "body_ar": "يمسك المسؤول عن المعالجة والمعالج من الباطن، كل منهما، سجلاً آلياً لعمليات معالجة المعطيات ذات الطابع الشخصي يشمل على الأقل عمليات الجمع والتسجيل والتنظيم والحفظ والتكييف والتغيير والاستخراج والاطلاع والاستعمال أو التبليغ عن طريق النقل أو النشر أو أي شكل آخر من أشكال الإتاحة أو التقريب أو الربط، وكذلك القفل والتشفير والمحو أو الإتلاف. ويتيح السجل تحديد دوافع العمليات وتاريخها وساعتها، وفي حدود الإمكان تحديد هوية الشخص الذي استعمل المعطيات أو اطلع عليها أو أفشاها، وهوية المرسل إليهم. ويوضع تحت تصرف السلطة الوطنية عند الطلب. وتحدد شروط وكيفيات تطبيق هذه المادة عن طريق التنظيم. (تدخل ضمن القانون 18-07 المعدل بالقانون 25-11؛ ولا ينص القانون 25-11 على عقوبة محددة عند عدم مسك هذا السجل.)",
+    "body_en": "The controller and the processor each keep an automated log of personal data processing operations, covering at least collection, recording, organisation, storage, adaptation, modification, extraction, consultation, use or communication by transmission, dissemination or any other form of making available, matching or interconnection, as well as locking, encryption, erasure or destruction. The log identifies the purposes, date and time of those operations and, where possible, the identity of the person who used, consulted or disclosed the data and the identity of recipients. It is made available to the ANPDP on request. The conditions and modalities for applying this article are set by regulation. (Inserted into Law 18-07 by Law 25-11; Law 25-11 states no specific penalty for failing to keep this log.)",
+    "portal": "https://anpdp.dz/"
+  },
+  {
+    "law_code": "25-11",
+    "law_name": "Law No. 25-11 (24 July 2025) amending and supplementing Law 18-07",
+    "law_name_ar": "القانون رقم 25-11 المؤرخ في 24 يوليو 2025 المعدّل والمتمّم للقانون 18-07",
     "article": "45 bis 8",
     "title_en": "5-Day Breach Notification (Title V bis Law-Enforcement Processing Only)",
     "title_ar": "المادة 45 مكرر 8: الإخطار بالخرق خلال 5 أيام (خاص بمعالجة العنوان الخامس مكرر فقط)",
