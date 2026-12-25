@@ -6,8 +6,10 @@ import json
 import math
 import secrets
 import time
+from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from threading import Lock
 
 from .agent import AgentResponse, StartupLawAgent
@@ -72,6 +74,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
     font-size: 0.78rem; padding: 5px 10px; border-radius: 999px;
     background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(34,197,94,0.35);
     white-space: nowrap;
+  }
+  .beta-badge {
+    font-size: 0.76rem; font-weight: 600; padding: 5px 10px; border-radius: 999px;
+    background: rgba(251, 191, 36, 0.1); color: var(--amber);
+    border: 1px solid rgba(251, 191, 36, 0.35); white-space: nowrap;
   }
   .toggle-btn {
     background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
@@ -154,6 +161,15 @@ HTML_PAGE = r"""<!DOCTYPE html>
   .proof-item strong { display: block; font-size: 0.82rem; color: var(--text); }
   .proof-item p { margin: 4px 0 4px; color: var(--muted); line-height: 1.55; }
   .proof-item a { color: var(--blue); font-size: 0.78rem; }
+  .feedback { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .feedback-btn {
+    background: transparent; color: var(--muted); border: 1px solid var(--border);
+    padding: 4px 9px; border-radius: 8px; font-size: 0.76rem; cursor: pointer; font-family: inherit;
+  }
+  .feedback-btn:hover:not(:disabled) { border-color: var(--amber); color: var(--amber); }
+  .feedback-btn:disabled { opacity: .55; cursor: default; }
+  .feedback-note { font-size: 0.76rem; color: var(--accent); }
+  .feedback-note.error { color: var(--amber); }
   form#form textarea {
     flex: 1; resize: none; height: 56px; padding: 12px 14px; border-radius: 12px;
     background: var(--panel); color: var(--text); border: 1px solid var(--border);
@@ -196,6 +212,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <div class="header-right">
       <a class="toggle-btn" href="/office">Open 3D Office</a>
       <button class="toggle-btn" id="toggleIngest" type="button" aria-expanded="false" aria-controls="ingestPanel">+ Add Arabic Data</button>
+      <span class="beta-badge" id="betaBadge" lang="en">Beta - not legal advice</span>
       <span class="badge" id="modeBadge" role="status" aria-live="polite">Ready</span>
     </div>
   </header>
@@ -249,6 +266,7 @@ const ingestPanel = document.getElementById('ingestPanel');
 const ingestSubmit = document.getElementById('ingestSubmit');
 const ingestStatus = document.getElementById('ingestStatus');
 const srStatus = document.getElementById('srStatus');
+const betaBadge = document.getElementById('betaBadge');
 let busy = false;
 
 const FALLBACK_NOTES = {
@@ -257,6 +275,48 @@ const FALLBACK_NOTES = {
   ar: 'الذكاء الاصطناعي المباشر غير متاح مؤقتاً — هذه إجابة محلية موثّقة من النصوص القانونية المحلية.',
   'ary-dz': 'الذكاء الاصطناعي المباشر ما راهوش متاح دوكا — هادي إجابة محلية موثّقة من النصوص القانونية.'
 };
+
+const BETA_LABELS = {
+  en: 'Beta - not legal advice',
+  fr: 'Bêta - pas un avis juridique',
+  ar: 'نسخة تجريبية - ليست استشارة قانونية',
+  'ary-dz': 'نسخة تجريبية - ماشي استشارة قانونية'
+};
+
+const FEEDBACK_LABELS = {
+  en: {
+    button: 'Mark as wrong',
+    stored: 'Thanks — reported. Your question and this answer were stored locally. No name or contact details were collected.',
+    error: 'Could not store the report. Please try again.'
+  },
+  fr: {
+    button: 'Signaler une erreur',
+    stored: 'Merci — signalé. Votre question et cette réponse ont été enregistrées localement. Aucun nom ni coordonnées n’ont été collectés.',
+    error: 'Impossible d’enregistrer le signalement. Veuillez réessayer.'
+  },
+  ar: {
+    button: 'الإبلاغ عن إجابة خاطئة',
+    stored: 'شكراً — تم التبليغ. تم تخزين سؤالك وهذه الإجابة محلياً. لم تُجمع أي أسماء أو بيانات اتصال.',
+    error: 'تعذّر تخزين التبليغ. حاول مرة أخرى.'
+  },
+  'ary-dz': {
+    button: 'بلّغ على جواب غالط',
+    stored: 'شكراً — تم التبليغ. سؤالك وهذا الجواب تخزّنو محلياً. ما تجمعو حتى أسماء ولا معلومات اتصال.',
+    error: 'ما قدرناش نخزّنو التبليغ. عاود جرّب.'
+  }
+};
+
+function languageKey(lang) {
+  return Object.prototype.hasOwnProperty.call(BETA_LABELS, lang) ? lang : 'en';
+}
+
+function setBetaLanguage(lang) {
+  const key = languageKey(lang);
+  betaBadge.textContent = BETA_LABELS[key];
+  betaBadge.lang = key === 'ary-dz' ? 'ar-DZ' : (key === 'ar' ? 'ar' : key);
+  if (key === 'ar' || key === 'ary-dz') betaBadge.setAttribute('dir', 'rtl');
+  else betaBadge.removeAttribute('dir');
+}
 
 function isArabic(text) {
   return /[\u0600-\u06FF]/.test(text);
@@ -385,6 +445,45 @@ function addMsg(text, role, meta, opts) {
     div.appendChild(proof);
   }
 
+  if (role === 'bot' && !opts.draft && meta && opts.question) {
+    const fbText = FEEDBACK_LABELS[languageKey(meta.language)];
+    const fb = document.createElement('div');
+    fb.className = 'feedback';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'feedback-btn';
+    btn.textContent = fbText.button;
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question: opts.question, answer: text })
+        });
+        const payload = await res.json();
+        if (!res.ok) throw new Error((payload && payload.error) || ('HTTP ' + res.status));
+        const note = document.createElement('span');
+        note.className = 'feedback-note';
+        note.setAttribute('role', 'status');
+        note.textContent = fbText.stored;
+        btn.replaceWith(note);
+      } catch (err) {
+        btn.disabled = false;
+        let errNote = fb.querySelector('.feedback-note');
+        if (!errNote) {
+          errNote = document.createElement('span');
+          errNote.className = 'feedback-note error';
+          errNote.setAttribute('role', 'status');
+          fb.appendChild(errNote);
+        }
+        errNote.textContent = fbText.error;
+      }
+    });
+    fb.appendChild(btn);
+    div.appendChild(fb);
+  }
+
   chat.appendChild(div);
   chat.scrollTop = chat.scrollHeight;
   return div;
@@ -501,7 +600,8 @@ async function sendQuestion(q) {
     }
   }
   draft.remove();
-  addMsg(data.answer, 'bot', data);
+  setBetaLanguage(data.language);
+  addMsg(data.answer, 'bot', data, { question: q });
   const complexTag = data.is_complex ? ' • multi-ref' : '';
   const proofCount = (data.article_evidence || []).length;
   const verTag = proofCount ? ' • ' + proofCount + (proofCount > 1 ? ' article summaries' : ' article summary') : ' • context only';
@@ -564,6 +664,7 @@ document.querySelectorAll('.sample-btn').forEach(btn => {
 resetBtn.addEventListener('click', async () => {
   try { await fetch('/api/reset', { method: 'POST' }); } catch (e) {}
   chat.innerHTML = '<div class="msg bot"><div class="msg-body">Conversation reset. Ask a new question!</div></div>';
+  setBetaLanguage('en');
   modeBadge.textContent = 'Ready';
   srStatus.textContent = 'Conversation reset.';
   input.focus();
@@ -582,6 +683,8 @@ MAX_QUESTION_CHARS = 4000
 MAX_TITLE_CHARS = 200
 MAX_INGEST_CHARS = 200_000
 MAX_INGEST_LAWS = 20
+MAX_FEEDBACK_ANSWER_CHARS = 20_000
+DEFAULT_FEEDBACK_PATH = BASE_DIR / "data" / "feedback.jsonl"
 LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost", "::ffff:127.0.0.1"}
 
 SECURITY_HEADERS = (
@@ -637,11 +740,17 @@ def _response_payload(res: AgentResponse) -> dict:
     }
 
 
-def create_server(agent: StartupLawAgent | None = None, settings: Settings | None = None) -> ThreadingHTTPServer:
+def create_server(
+    agent: StartupLawAgent | None = None,
+    settings: Settings | None = None,
+    feedback_path: Path | None = None,
+) -> ThreadingHTTPServer:
     """Create the ThreadingHTTPServer without starting the forever loop (test-friendly)."""
     cfg = settings or Settings()
     shared_agent = agent or StartupLawAgent(cfg)
+    feedback_file = Path(feedback_path) if feedback_path is not None else DEFAULT_FEEDBACK_PATH
     ingest_lock = Lock()
+    feedback_lock = Lock()
     sessions_lock = Lock()
     rate_lock = Lock()
     # sid -> {"history": [...], "last": monotonic-ish timestamp, "lock": Lock}
@@ -649,6 +758,7 @@ def create_server(agent: StartupLawAgent | None = None, settings: Settings | Non
     # Per-IP sliding-window timestamps, one bucket per protected endpoint.
     ask_hits: dict[str, list[float]] = {}
     ingest_hits: dict[str, list[float]] = {}
+    feedback_hits: dict[str, list[float]] = {}
     admin_token = (cfg.admin_token or "").strip()
 
     def _allow(bucket: dict[str, list[float]], ip: str, limit: int, window: float = 60.0) -> tuple[bool, int]:
@@ -882,6 +992,70 @@ def create_server(agent: StartupLawAgent | None = None, settings: Settings | Non
                 with sess["lock"]:
                     sess["history"].clear()
                 self._send_json(HTTPStatus.OK, {"status": "reset"})
+                return
+
+            if path == "/api/feedback":
+                allowed, retry_after = _allow(feedback_hits, client_ip, cfg.rate_limit_ask_per_minute)
+                if not allowed:
+                    self._send_rate_limited(retry_after)
+                    return
+                raw_q = data.get("question", "")
+                raw_a = data.get("answer", "")
+                if not isinstance(raw_q, str) or not isinstance(raw_a, str):
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": "Both 'question' and 'answer' must be strings."},
+                    )
+                    return
+                question = raw_q.strip()
+                answer = raw_a.strip()
+                if not question or not answer:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": "Both 'question' and 'answer' are required."},
+                    )
+                    return
+                if len(question) > MAX_QUESTION_CHARS:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": f"Question is too long (maximum {MAX_QUESTION_CHARS} characters)."},
+                    )
+                    return
+                if len(answer) > MAX_FEEDBACK_ANSWER_CHARS:
+                    self._send_json(
+                        HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                        {"error": "Answer is too long."},
+                    )
+                    return
+                # Store only the timestamp plus the question and answer. Extra fields
+                # (name, email, phone, ...) are deliberately ignored and never saved.
+                record = {
+                    "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+                    "question": question,
+                    "answer": answer,
+                }
+                try:
+                    with feedback_lock:
+                        feedback_file.parent.mkdir(parents=True, exist_ok=True)
+                        with feedback_file.open("a", encoding="utf-8") as fh:
+                            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+                except OSError:
+                    self._send_json(
+                        HTTPStatus.INTERNAL_SERVER_ERROR,
+                        {"error": "Could not store the report locally."},
+                    )
+                    return
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "status": "stored",
+                        "stored": True,
+                        "message": (
+                            "Thanks — your report was stored locally. Only the question and answer "
+                            "were saved; no name or contact details were collected."
+                        ),
+                    },
+                )
                 return
 
             if path == "/api/ingest":

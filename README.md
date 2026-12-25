@@ -15,12 +15,13 @@ It answers in exactly four short labelled lines, grounds every reply in a local 
 - **Four-line answers in the user's language** — direct answer, obligation, consequence if ignored, and sources. Refuses requests to falsify documents, evade the ANPDP, or hide personal data: deterministic regex rules run first (and remain the offline fallback), and when a live model is connected an intent classifier also catches rephrased evasion requests. Offline Arabic and Darija answers are Arabic-only (no English sentences or English law names leak in). Breach questions first state that Art. 43 applies to service providers on public electronic communications networks open to the public (who must notify the ANPDP without delay), then tell non-providers to secure the data, record what happened and ask a lawyer whether to notify.
 - **Streaming answers** — the text chat and the 3D office consume `POST /api/ask/stream` (Server-Sent Events) and show the answer as it is generated, with a graceful fallback to the plain JSON endpoint.
 - **Article-summary proof** — each answer returns matching **Article summaries** (`ملخص المادة`) from the local corpus with an official portal link, and the UI separates "N article summaries" from "retrieved context only". They summarise the article and are not certified verbatim JORADP wording; the proof drawer and answer card mirror right-to-left for Arabic/Darija.
-- **Honest legal framing** — both interfaces carry an informational-only / not-legal-advice note pointing to JORADP; fines, prison terms and articles are never invented.
+- **Honest legal framing** — both interfaces carry a visible **Beta - not legal advice** badge (localized in English, French, Arabic and Darija once the answer language is known) and an informational-only / not-legal-advice note pointing to JORADP; fines, prison terms and articles are never invented.
+- **Wrong-answer feedback** — every answer in the text chat and the 3D office answer card has a **Mark as wrong** button. Reporting stores only the timestamp, question and answer in local `data/feedback.jsonl` (git-ignored), tells the user the report was stored, and collects no names, contact details, session IDs or IP addresses.
 - **3D isometric office** — a young agent works at his desk, greets you, types while checking the law, and lives an office day: 3-minute coffee break, 2-minute PlayStation session, and prayer on the mat at the real Algiers prayer times. Drag to orbit, scroll to zoom, ask by voice or text. On phones the answer card becomes a compact bottom sheet and the camera re-frames the whole office above it.
 - **Private per-browser sessions** — each visitor gets an HttpOnly `lexdz_sid` cookie and an isolated conversation history (in-memory, 2-hour TTL).
 - **Resilient by design** — Gemini is the default live provider with retries/backoff and model fallbacks; if the provider still fails or no API key is configured, the grounded offline synthesizer answers instead, the UI shows a visible "offline fallback" notice, and a bounded TTL cache serves repeated fresh questions instantly. The 3D page uses a vendored Three.js module, so it works without a CDN.
 - **Hardened local server** — per-IP rate limits, security headers, question-size guards, and `/api/ingest` that always requires a matching `X-Admin-Token` (even on localhost; unset token disables ingestion).
-- **Tested and evaluated** - 46 core automated tests, 5 Playwright UI smoke tests, and a 25-question golden evaluation across EN / FR / AR / Darija, run in CI on Python 3.11 and 3.12.
+- **Tested and evaluated** — 57 core automated tests, 6 Playwright UI smoke tests, and a 37-question golden evaluation across EN / FR / AR / Darija with semantic content checks, run in CI on Python 3.11 and 3.12.
 
 ## Screenshots
 
@@ -50,7 +51,7 @@ It answers in exactly four short labelled lines, grounds every reply in a local 
 
 ## What Is Collected & Reviewed (`knowledge/`)
 
-Only sources actually compared with official JORADP texts are called compared; the rest are marked as secondary summaries. `knowledge/manifest.json` records `review_status`, `last_reviewed`, and the compared / not-compared lists for every document, plus a top-level `source_review` summary.
+Only sources actually compared with official JORADP texts are called compared; the rest are marked as secondary summaries. `knowledge/manifest.json` records `review_status`, `last_reviewed`, and the compared / not-compared lists for every document, plus a top-level `source_review` summary. `docs/lawyer_review.md` is a claim-by-claim hand-off checklist for a qualified Algerian lawyer: it lists each legal claim, its article, and its official-text check status (including DPO duty Art. 41 bis, breach notification Art. 43, foreign cloud transfers Arts. 44–45, and ANPDP Deliberation No. 01). No lawyer has reviewed or approved the corpus yet.
 
 - `01_startup_labels_20_254_25_311.md` — Executive Decree `20-254` & Executive Decree `25-311` (1 Dec 2025, JORADP No. 81 of 7 Dec 2025): Startup (4 years, renewable once, ≤ 8 yrs, ≤ 250 employees), Scale-up (Arts. 31 bis 2–31 bis 7: 4 years renewable, ≥ 20% turnover growth over 3 yrs, ≥ 3% R&D, 30-day review + 15-day cure), Innovative Project, Incubator (5 years renewable), and `Law 22-09` SAS.
 - `02_company_creation_legal_forms.md` — `EURL`, `SARL` (`Law 15-20` abolished statutory minimum capital vs bank deposit practice), `SPA`, `SAS/SPAS`, CNRC/Notary/NIF/CASNOS/CNAS workflow, and foreign ownership (`2020 Finance Law` + `Investment Law 22-18`).
@@ -122,16 +123,18 @@ python -m pip install -r requirements.txt
 4. **Trust and sessions:**
    - Each browser gets its own `lexdz_sid` HttpOnly, SameSite=Lax cookie (2-hour TTL, max 200 sessions) and its own conversation history; visitors never share context. Use **Reset** to clear only your session. Ingested custom texts are shared in the knowledge base.
    - Answers show an **Article summary (N)** drawer with the article title, the summary stored in the local corpus and the official portal link. The meta chip counts article summaries; "Retrieved context only" means no article record was matched. Summaries are not certified verbatim JORADP wording — the disclaimer points users to JORADP for the official text.
-   - Both pages carry an informational-only / not-legal-advice note pointing to JORADP.
+   - Both pages carry a **Beta - not legal advice** badge (localized in EN / FR / AR / Darija) and an informational-only / not-legal-advice note pointing to JORADP. The badge starts in English on page load and switches to the answer language after each answer.
    - If the LLM provider errors or all fallback models are unavailable (503/429/timeout), the answer is produced by the offline synthesizer instead of failing, and the UI displays an **offline fallback** notice instead of hiding the degradation.
    - Fresh repeated questions are served from a bounded TTL/LRU cache (`ANSWER_CACHE_TTL_SECONDS`, default 10 minutes); the cache is cleared when the knowledge base is reloaded or new data is ingested.
+   - **Wrong-answer feedback:** clicking **Mark as wrong** sends only the question and answer to `POST /api/feedback`. The server appends `{timestamp, question, answer}` as one JSON line to `data/feedback.jsonl` and the UI confirms the report was stored locally. No name, email, phone, session or IP is requested or saved. The `data/` folder is git-ignored; delete `data/feedback.jsonl` to erase the reports.
 5. **Evaluate answer quality:**
    ```bash
-   python scripts/eval_answers.py --mode offline   # fast, free, deterministic
-   python scripts/eval_answers.py --mode live      # configured LLM (.env), real latency
-   python scripts/eval_answers.py --mode live --only en-aws-phone --strict --json eval/last_run.json
+   python scripts/eval_answers.py --mode offline --strict
+   python scripts/eval_answers.py --mode live --strict
+   python scripts/eval_answers.py --mode gemini --answers-out eval/gemini_answers.md --json eval/last_gemini_run.json --strict
+   python scripts/eval_answers.py --mode gemini --only en-aws-phone --strict
    ```
-   `eval/golden.json` holds 25 golden questions across English, French, Arabic and Darija (including refusal cases and a data-breach case). Each item is scored on language detection, the four labelled lines in the expected language/order, refusal behaviour, expected law citations and latency.
+   `eval/golden.json` holds **37 golden questions** across English, French, Arabic and Darija, including the three Task 1 database/DPO/declaration questions in all four languages, refusal cases and a data-breach case. Each item is scored on language detection, the four labelled lines in the expected language/order, refusal behaviour, expected law citations, direct-answer content, required and forbidden articles, no trailing `...`, no raw article text pasted from the corpus, and no mixed languages. In `gemini` mode, a row is marked `live` only when the answer really came from the live provider; an offline fallback never passes as a live result. If `GEMINI_API_KEY` is missing, the command prints that live Gemini evaluation was **NOT run** (no answers tested, exit code 2) and writes no report. `--answers-out PATH` saves the full question/answer/check rows as readable Markdown; `--json PATH` writes the machine-readable run summary (`eval/last_*.json` is git-ignored).
 6. **Run tests:**
    ```bash
    python -m pytest -q
@@ -144,10 +147,11 @@ python -m pip install -r requirements.txt
 | `POST /api/ask` | JSON answer: `answer`, `language`, `mode`, `citations`, `portals`, `article_evidence`, `fallback_reason`, `cached` |
 | `POST /api/ask/stream` | Server-Sent Events (`status`, `delta`, `done`) for live streaming; the `done` event carries the full JSON payload |
 | `POST /api/ingest` | Index custom Arabic/French/English legal text. Always requires a matching `X-Admin-Token` header; if `LEXDZ_ADMIN_TOKEN` is unset, ingestion is disabled (401) |
+| `POST /api/feedback` | Store a wrong-answer report locally. Accepts only `question` and `answer`; extra fields such as name/email/phone are ignored. Appends `{timestamp, question, answer}` to `data/feedback.jsonl` and returns `{"status": "stored", ...}` |
 | `POST /api/reset` | Clear the current browser session's conversation history |
 | `GET /api/health` | Provider, chunk count, and active security/limit settings |
 
-Both ask endpoints accept `{"question": "..."}` and share a per-IP rate limit (`RATE_LIMIT_ASK_PER_MINUTE`, default 30/min) that returns `429` with `Retry-After`. Ingestion has its own limit (`RATE_LIMIT_INGEST_PER_MINUTE`, default 10/min).
+Both ask endpoints accept `{"question": "..."}` and share a per-IP rate limit (`RATE_LIMIT_ASK_PER_MINUTE`, default 30/min) that returns `429` with `Retry-After`. Ingestion has its own limit (`RATE_LIMIT_INGEST_PER_MINUTE`, default 10/min). `/api/feedback` shares the ask rate limit, does not create a session cookie, and stores only the timestamp plus the trimmed question and answer (4,000-character question cap, 20,000-character answer cap).
 
 ## How It Works
 
@@ -155,13 +159,13 @@ Both ask endpoints accept `{"question": "..."}` and share a per-IP rate limit (`
 question
   → guardrails (language detection, evasion/fake-document refusal, intake questions)
   → query planner (simple / exact-article / complex multi-reference)
-  → hybrid retrieval (34 knowledge chunks) + SQLite FTS5 article lookup (36 articles)
+  → hybrid retrieval (34 knowledge chunks) + SQLite FTS5 article lookup (37 articles)
   → obligations + citations + verifier
   → answer cache check for fresh questions (TTL/LRU)
   → Gemini streaming with retries + model fallbacks (or offline grounded synthesizer)
   → four-label canonicalizer + Arabic-only offline synthesis
   → API response with answer, citations, portals, article_evidence and fallback_reason
-  → text chat or 3D office answer card + proof drawer
+  → text chat or 3D office answer card + proof drawer + beta badge + wrong-answer feedback
 ```
 
 | Path | Role |
@@ -171,9 +175,10 @@ question
 | `src/obligations.py`, `src/verifier.py` | Grounded duties/consequences and citation verification |
 | `src/llm_client.py` | Gemini streaming + retries/model fallbacks, provider fallbacks, label canonicalization, Arabic-only offline synthesizer |
 | `src/agent.py` | Orchestrator with per-caller history, bounded answer cache, `fallback_reason` and `article_evidence` |
-| `src/web.py`, `src/office_ui.py` | Local web server (SSE, rate limits, security headers, ingest auth), per-session cookies, text chat and 3D office |
-| `scripts/eval_answers.py`, `eval/golden.json` | Golden-question evaluation harness |
-| `tests/` | 46 core unit/integration tests + 5 Playwright UI smoke tests (sessions, evidence, guardrails, breach scope, Law 25-11 DPO/register/log duties, model intent classifier, fallback, streaming, cache, limits, ingest auth, evaluation) |
+| `src/web.py`, `src/office_ui.py` | Local web server (SSE, rate limits, security headers, ingest auth, local feedback endpoint), per-session cookies, text chat and 3D office (beta badge, wrong-answer feedback) |
+| `scripts/eval_answers.py`, `eval/golden.json` | Golden-question evaluation harness with semantic checks and live Gemini runner |
+| `docs/lawyer_review.md` | Claim-by-claim legal review checklist with article references and official-text check status |
+| `tests/` | 57 core unit/integration tests + 6 Playwright UI smoke tests (sessions, evidence, guardrails, breach scope, Law 25-11 DPO/register/log duties, model intent classifier, fallback, streaming, cache, limits, ingest auth, beta badge, local feedback, evaluation) |
 
 ## Quality & CI
 
@@ -181,20 +186,23 @@ question
 
 - **Tests + offline eval** on Python **3.11** and **3.12** (`ubuntu-latest`):
   - `python -m compileall -q src scripts tests`
-  - `python -m pytest -q` - **51 tests** (the 5 Playwright UI tests skip when Playwright is not installed)
-  - `python scripts/eval_answers.py --mode offline --strict` — **25/25 golden questions**, scored on format, language, refusal and law citations
-- **UI smoke** on Python **3.12** with Playwright Chromium: `python -m pytest tests/test_ui_smoke.py -q` covers desktop office, Arabic RTL answer + proof, mobile bottom-sheet framing (office stays visible above the card, no horizontal overflow), streamed chat formatting, and the visible fallback notice.
+  - `python -m pytest -q` — **63 tests** total: **57 core** unit/integration tests + **6 Playwright UI smoke tests** (UI tests skip when Playwright is not installed)
+  - `python scripts/eval_answers.py --mode offline --strict` — **37/37 golden questions**, scored on format, language, refusal, law citations, direct answer, required/forbidden articles, no trailing `...`, no raw article text, and language purity
+- **UI smoke** on Python **3.12** with Playwright Chromium: `python -m pytest tests/test_ui_smoke.py -q` covers desktop office, Arabic RTL answer + proof + localized beta badge, mobile bottom-sheet framing (office stays visible above the card, no horizontal overflow), streamed chat formatting, beta badge localization and wrong-answer feedback stored locally in both UIs, and the visible fallback notice.
 
 CI forces `LLM_PROVIDER=offline`: no API keys are needed, nothing is billed, and results are deterministic. Live-provider evaluation is optional and manual because it needs a real key and network access.
 
+**Live Gemini result (2026-12-25):** `gemini-3.5-flash-lite` passed **10/37** golden questions on the strict semantic checks (format 97%, language 100%, refusal 100%, sources 92%, content 27%, live 100%). The full readable answers and failed checks are saved in `eval/gemini_answers.md`; the main failures were missing duties/articles, different wording, one 3-line answer, unrelated Law 18-07 citations in DPO answers, and Latin `anpdp.dz` in Arabic/Darija answers. Offline mode remains the deterministic 37/37 baseline.
+
 ## Security, Privacy & Limits
 
-- **No secrets in Git.** `.env`, `knowledge/legal_index.db`, caches and `eval/last_*.json` are git-ignored; `.env.example` is the tracked template. Never commit a real API key.
+- **No secrets in Git.** `.env`, `knowledge/legal_index.db`, caches, `eval/last_*.json` and local feedback files under `data/` are git-ignored; `.env.example` is the tracked template. Never commit a real API key.
+- **Local feedback keeps only the report.** `data/feedback.jsonl` stores `{timestamp, question, answer}` per wrong-answer report. The API accepts only `question` and `answer` and ignores any extra name/email/phone/contact fields; it does not set a session cookie or record IP/session metadata. Reports stay on the machine running the server — delete `data/feedback.jsonl` to erase them.
 - **Ingestion is protected.** `/api/ingest` always requires an `X-Admin-Token` header matching `LEXDZ_ADMIN_TOKEN`, even from loopback addresses; when the token is unset ingestion is disabled (401). `/api/health` reports `admin_token_required: true`. The server binds to `127.0.0.1` by default; add TLS/reverse-proxy auth before exposing it.
 - **Abuse and input limits.** Per-IP sliding-window rate limits return `429` with `Retry-After`; questions are capped at 4,000 characters and ingest bodies at 2 MB. Responses carry CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy` headers.
 - **Sessions are in-memory.** They expire after 2 hours of inactivity and are lost on restart. They isolate conversations, not the shared knowledge base.
 - **Corpus scope.** The answer quality is bounded by the 37 curated article records (34 compared with official JORADP texts, 3 secondary summaries) and 34 chunks listed above; dynamic rules (fees, thresholds, portal procedures) must be re-verified on official portals. The Article summary drawer shows what the local corpus contains — article summaries, not certified verbatim JORADP text and not a live JORADP lookup.
-- **Informational only.** This project is not legal advice and is not affiliated with ANPDP, CNRC, startup.dz or any Algerian authority. Always verify the current official text before acting.
+- **Informational only (beta).** This project is in beta, is not legal advice, and is not affiliated with ANPDP, CNRC, startup.dz or any Algerian authority. Both interfaces display **Beta - not legal advice** in the user's language. Always verify the current official text before acting; `docs/lawyer_review.md` records which claims have actually been compared with official texts and which have not.
 
 ## License
 

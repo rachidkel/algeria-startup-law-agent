@@ -16,11 +16,14 @@ from src.web import create_server
 
 
 @contextlib.contextmanager
-def _serve(agent: StartupLawAgent | None = None, **overrides):
+def _serve(agent: StartupLawAgent | None = None, feedback_path=None, **overrides):
     overrides.setdefault("provider", "offline")
     settings = Settings(web_port=0, **overrides)
     agent = agent or StartupLawAgent(settings)
-    server = create_server(agent=agent, settings=settings)
+    kwargs = {"settings": settings}
+    if feedback_path is not None:
+        kwargs["feedback_path"] = feedback_path
+    server = create_server(agent=agent, **kwargs)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -65,9 +68,11 @@ def test_office_answer_card_sections_and_proof(browser, offline_url) -> None:
         page.goto(offline_url + "/office", wait_until="domcontentloaded")
         page.wait_for_function("window.__officeReady === true", timeout=30000)
         assert "LexDZ" in page.title()
+        assert page.locator("#betaBadge").inner_text() == "Beta - not legal advice"
         page.fill("#input", "Can I store my customers' phone numbers on AWS?")
         page.press("#input", "Enter")
         page.wait_for_selector("#answerCard.show .section.answer", timeout=15000)
+        assert page.locator("#betaBadge").inner_text() == "Beta - not legal advice"
         page.wait_for_function("document.querySelectorAll('#answerCard .section').length === 4", timeout=10000)
         assert page.locator("#answerCard .section.duty").count() == 1
         assert page.locator("#answerCard .section.risk").count() == 1
@@ -97,6 +102,7 @@ def test_office_arabic_answer_is_rtl_and_arabic_proof(browser, offline_url) -> N
         page.press("#input", "Enter")
         page.wait_for_selector("#answerCard.show .section.answer", timeout=15000)
         assert page.locator("#answerCard").get_attribute("dir") == "rtl"
+        assert page.locator("#betaBadge").inner_text() == "نسخة تجريبية - ليست استشارة قانونية"
         assert "ملخص المادة" in page.locator("#proofBlock summary").inner_text()
         text = page.locator("#answerBody").inner_text()
         assert "Law/Decree" not in text and "Check & reserve" not in text
@@ -144,12 +150,15 @@ def test_text_chat_streams_formatted_answer_with_proof(browser, offline_url) -> 
     try:
         page.goto(offline_url + "/", wait_until="domcontentloaded")
         assert "LexDZ" in page.title()
+        assert page.locator("#betaBadge").inner_text() == "Beta - not legal advice"
         page.fill("#input", "Can I store my customers' phone numbers on AWS?")
         page.click("#sendBtn")
         page.wait_for_selector(".msg.bot:not(.draft) .proof", timeout=15000)
         bot = page.locator(".msg.bot:not(.draft)").last
         assert bot.locator(".msg-body strong").count() == 4
         assert "From your question" in bot.locator(".msg-body").inner_text()
+        assert page.locator("#betaBadge").inner_text() == "Beta - not legal advice"
+        assert bot.locator(".feedback-btn").count() == 1
         assert "Article summary" in bot.locator(".proof summary").inner_text()
         assert bot.locator(".fallback-note").count() == 0
         badge = page.locator("#modeBadge").inner_text()
@@ -158,6 +167,61 @@ def test_text_chat_streams_formatted_answer_with_proof(browser, offline_url) -> 
         assert not errors, errors
     finally:
         ctx.close()
+
+
+def test_beta_badge_localizes_and_wrong_answer_feedback_is_stored(browser, tmp_path) -> None:
+    import json
+
+    feedback_path = tmp_path / "feedback.jsonl"
+    with _serve(feedback_path=feedback_path) as url:
+        ctx = browser.new_context(viewport={"width": 1280, "height": 860})
+        page = ctx.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        try:
+            # Text chat: default EN badge, then localized FR badge after a French answer.
+            page.goto(url + "/", wait_until="domcontentloaded")
+            assert page.locator("#betaBadge").inner_text() == "Beta - not legal advice"
+            page.fill("#input", "J'ai une base de données clients, quelles sont mes obligations ?")
+            page.press("#input", "Enter")
+            page.wait_for_selector(".msg.bot:not(.draft) .proof", timeout=15000)
+            assert page.locator("#betaBadge").inner_text() == "Bêta - pas un avis juridique"
+            bot = page.locator(".msg.bot:not(.draft)").last
+            bot.locator(".feedback-btn").click()
+            note = bot.locator(".feedback-note")
+            note.wait_for(timeout=10000)
+            assert "enregistrées localement" in note.inner_text()
+            assert "Aucun nom ni coordonnées" in note.inner_text()
+            records = [json.loads(line) for line in feedback_path.read_text(encoding="utf-8").splitlines()]
+            assert len(records) == 1
+            assert set(records[0]) == {"timestamp", "question", "answer"}
+            assert records[0]["question"] == "J'ai une base de données clients, quelles sont mes obligations ?"
+            assert "41 bis" in records[0]["answer"]
+
+            # 3D office: badge and feedback button in the answer card footer.
+            page.goto(url + "/office", wait_until="domcontentloaded")
+            page.wait_for_function("window.__officeReady === true", timeout=30000)
+            assert page.locator("#betaBadge").inner_text() == "Beta - not legal advice"
+            assert not page.locator("#feedbackRow").is_visible()
+            page.fill("#input", "Can I store my customers' phone numbers on AWS?")
+            page.press("#input", "Enter")
+            page.wait_for_selector("#answerCard.show .section.answer", timeout=15000)
+            assert page.locator("#betaBadge").inner_text() == "Beta - not legal advice"
+            assert page.locator("#feedbackRow").is_visible()
+            page.locator("#feedbackBtn").click()
+            page.wait_for_function(
+                "document.getElementById('feedbackNote').textContent.includes('stored locally')",
+                timeout=10000,
+            )
+            assert not page.locator("#feedbackBtn").is_visible()
+            records = [json.loads(line) for line in feedback_path.read_text(encoding="utf-8").splitlines()]
+            assert len(records) == 2
+            assert set(records[1]) == {"timestamp", "question", "answer"}
+            assert records[1]["question"] == "Can I store my customers' phone numbers on AWS?"
+            assert "ANPDP" in records[1]["answer"]
+            assert not errors, errors
+        finally:
+            ctx.close()
 
 
 def test_fallback_notice_in_chat_and_office(browser, monkeypatch) -> None:

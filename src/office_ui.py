@@ -85,6 +85,11 @@ OFFICE_PAGE = r"""<!DOCTYPE html>
   .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
   .badge.thinking { background: rgba(180,83,9,.1); color: var(--amber); border-color: rgba(180,83,9,.3); }
   .badge.refused { background: rgba(185,28,28,.09); color: var(--danger); border-color: rgba(185,28,28,.3); }
+  .beta-badge {
+    display: inline-flex; align-items: center; white-space: nowrap;
+    font-size: .67rem; font-weight: 700; padding: 5px 11px; border-radius: 999px;
+    background: rgba(180,83,9,.08); color: var(--amber); border: 1px solid rgba(180,83,9,.28);
+  }
   .prayer {
     display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
     font-size: .65rem; font-weight: 600; padding: 5px 10px; border-radius: 999px;
@@ -206,6 +211,18 @@ OFFICE_PAGE = r"""<!DOCTYPE html>
   .meta .pill.verified { color: var(--green); background: rgba(21,128,61,.08); border-color: rgba(21,128,61,.22); }
   .meta .pill.context { color: var(--amber); background: rgba(180,83,9,.07); border-color: rgba(180,83,9,.2); }
   .card-note { margin: 8px 0 0; font-size: .66rem; line-height: 1.5; color: var(--ink-mute); }
+  .feedback-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .feedback-row[hidden] { display: none; }
+  .feedback-btn {
+    font-family: inherit; font-size: .68rem; font-weight: 600; color: var(--ink-soft);
+    background: rgba(255,255,255,.6); border: 1px solid var(--line); border-radius: 8px;
+    padding: 4px 9px; cursor: pointer;
+  }
+  .feedback-btn:hover:not(:disabled) { border-color: rgba(180,83,9,.45); color: var(--amber); }
+  .feedback-btn:disabled { opacity: .55; cursor: default; }
+  .feedback-btn[hidden] { display: none; }
+  .feedback-note { font-size: .68rem; line-height: 1.45; color: var(--green); }
+  .feedback-note.error { color: var(--danger); }
 
   /* ---------- exact article proof ---------- */
   #proofBlock { padding-left: 30px; }
@@ -330,6 +347,7 @@ OFFICE_PAGE = r"""<!DOCTYPE html>
   </div>
   <p class="hud-help">Ask a question. The agent checks the Algerian texts, then turns to you and reads a short four-line answer.</p>
   <div class="hud-row">
+    <span class="beta-badge" id="betaBadge" lang="en">Beta - not legal advice</span>
     <span class="badge" id="statusBadge" role="status" aria-live="polite">Ready</span>
     <span class="prayer" id="prayerChip" title="Next prayer in Algiers">🕌 <span id="prayerLabel">…</span></span>
     <a class="ghost" href="/">Text chat</a>
@@ -361,6 +379,10 @@ OFFICE_PAGE = r"""<!DOCTYPE html>
   </div>
   <footer class="card-foot">
     <div class="meta" id="answerMeta"></div>
+    <div class="feedback-row" id="feedbackRow" hidden>
+      <button class="feedback-btn" id="feedbackBtn" type="button">Mark as wrong</button>
+      <span class="feedback-note" id="feedbackNote" role="status" aria-live="polite"></span>
+    </div>
     <p class="card-note">Informational only — not legal advice. Verify the current text on JORADP and the official portal before acting.</p>
   </footer>
 </aside>
@@ -2038,12 +2060,69 @@ const ttsBtn = document.getElementById('ttsBtn');
 const langSel = document.getElementById('langSel');
 const closeCard = document.getElementById('closeCard');
 const waveBtn = document.getElementById('waveBtn');
+const betaBadge = document.getElementById('betaBadge');
+const feedbackRow = document.getElementById('feedbackRow');
+const feedbackBtn = document.getElementById('feedbackBtn');
+const feedbackNote = document.getElementById('feedbackNote');
 
 let ttsOn = true;
 let idleTimer = null;
 let bubbleTimer = null;
 let lastQuestion = '';
 let lastAnswer = '';
+let lastLanguage = 'en';
+
+const BETA_LABELS = {
+  en: 'Beta - not legal advice',
+  fr: 'Bêta - pas un avis juridique',
+  ar: 'نسخة تجريبية - ليست استشارة قانونية',
+  'ary-dz': 'نسخة تجريبية - ماشي استشارة قانونية'
+};
+
+const FEEDBACK_TEXT = {
+  en: {
+    button: 'Mark as wrong',
+    stored: 'Thanks — reported. Your question and this answer were stored locally. No name or contact details were collected.',
+    error: 'Could not store the report. Please try again.'
+  },
+  fr: {
+    button: 'Signaler une erreur',
+    stored: 'Merci — signalé. Votre question et cette réponse ont été enregistrées localement. Aucun nom ni coordonnées n’ont été collectés.',
+    error: 'Impossible d’enregistrer le signalement. Veuillez réessayer.'
+  },
+  ar: {
+    button: 'الإبلاغ عن إجابة خاطئة',
+    stored: 'شكراً — تم التبليغ. تم تخزين سؤالك وهذه الإجابة محلياً. لم تُجمع أي أسماء أو بيانات اتصال.',
+    error: 'تعذّر تخزين التبليغ. حاول مرة أخرى.'
+  },
+  'ary-dz': {
+    button: 'بلّغ على جواب غالط',
+    stored: 'شكراً — تم التبليغ. سؤالك وهذا الجواب تخزّنو محلياً. ما تجمعو حتى أسماء ولا معلومات اتصال.',
+    error: 'ما قدرناش نخزّنو التبليغ. عاود جرّب.'
+  }
+};
+
+function languageKey(lang) {
+  return Object.prototype.hasOwnProperty.call(BETA_LABELS, lang) ? lang : 'en';
+}
+
+function setBetaLanguage(lang) {
+  const key = languageKey(lang);
+  betaBadge.textContent = BETA_LABELS[key];
+  betaBadge.lang = key === 'ary-dz' ? 'ar-DZ' : (key === 'ar' ? 'ar' : key);
+  if (key === 'ar' || key === 'ary-dz') betaBadge.setAttribute('dir', 'rtl');
+  else betaBadge.removeAttribute('dir');
+}
+
+function resetFeedback(lang) {
+  const key = languageKey(lang);
+  lastLanguage = key;
+  feedbackBtn.textContent = FEEDBACK_TEXT[key].button;
+  feedbackBtn.disabled = false;
+  feedbackBtn.hidden = false;
+  feedbackNote.textContent = '';
+  feedbackNote.classList.remove('error');
+}
 
 function syncPlaceholder() {
   input.placeholder = window.innerWidth < 640
@@ -2187,6 +2266,8 @@ function openLoadingCard(q) {
   answerBody.innerHTML = '<div class="card-loading" role="status"><span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>Checking the Algerian legal texts…</div>';
   proofBlock.innerHTML = '';
   answerMeta.innerHTML = '';
+  feedbackRow.hidden = true;
+  feedbackNote.textContent = '';
   answerCard.classList.add('show');
   const scroll = answerCard.querySelector('.answer-scroll');
   if (scroll) scroll.scrollTop = 0;
@@ -2211,6 +2292,8 @@ function showAnswerError(message) {
   answerBody.innerHTML = '<div class="card-error" role="alert">' + escapeHtml(message) + '</div>';
   proofBlock.innerHTML = '';
   answerMeta.innerHTML = '';
+  feedbackRow.hidden = true;
+  feedbackNote.textContent = '';
   answerCard.classList.add('show');
   setState('idle');
   statusBadge.textContent = 'Error';
@@ -2406,6 +2489,9 @@ function showAnswer(data) {
   const refused = !!data.refused;
   const rtl = data.language === 'ar' || data.language === 'ary-dz' || /[\u0600-\u06FF]/.test(data.answer || '');
   lastAnswer = String(data.answer || '');
+  setBetaLanguage(data.language);
+  resetFeedback(data.language);
+  feedbackRow.hidden = false;
   poseUntil = Date.now() + Math.max(6000, Math.min(18000, lastAnswer.length * 25));
   setState(refused ? 'refused' : 'speaking');
   setBubble(bubbleSnippet(lastAnswer), true);
@@ -2457,6 +2543,28 @@ copyBtn.addEventListener('click', async () => {
     copyBtn.textContent = '!';
   }
   setTimeout(() => { copyBtn.textContent = original; }, 1200);
+});
+feedbackBtn.addEventListener('click', async () => {
+  if (!lastQuestion || !lastAnswer) return;
+  const key = languageKey(lastLanguage);
+  feedbackBtn.disabled = true;
+  feedbackNote.textContent = '';
+  feedbackNote.classList.remove('error');
+  try {
+    const res = await fetch('/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: lastQuestion, answer: lastAnswer })
+    });
+    const payload = await res.json();
+    if (!res.ok) throw new Error((payload && payload.error) || ('HTTP ' + res.status));
+    feedbackBtn.hidden = true;
+    feedbackNote.textContent = FEEDBACK_TEXT[key].stored;
+  } catch (err) {
+    feedbackBtn.disabled = false;
+    feedbackNote.classList.add('error');
+    feedbackNote.textContent = FEEDBACK_TEXT[key].error;
+  }
 });
 ttsBtn.addEventListener('click', () => {
   ttsOn = !ttsOn;
