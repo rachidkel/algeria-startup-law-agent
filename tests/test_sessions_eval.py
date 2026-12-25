@@ -11,8 +11,10 @@ from src.agent import StartupLawAgent
 from src.config import Settings
 from src.web import create_server
 
+import scripts.eval_answers as eval_answers
 from scripts.eval_answers import (
     _raw_article_windows,
+    build_readable_answers,
     check_articles,
     check_direct_answer,
     check_forbidden_laws,
@@ -22,6 +24,7 @@ from scripts.eval_answers import (
     evaluate_items,
     load_golden,
     summarize,
+    write_readable_answers,
 )
 
 
@@ -191,6 +194,19 @@ def test_semantic_content_checks_catch_bad_answers() -> None:
         ["43", "41 bis"],
     )
     assert missing == ["44"] and forbidden == ["43", "41 bis"]
+    # Oxford-comma lists used by live models must be parsed, not truncated.
+    missing, forbidden = check_articles(
+        "**I got it from:** Law 18-07, Articles 12, 13, 44, and 67.",
+        ["12", "13", "44", "67"],
+        [],
+    )
+    assert missing == [] and forbidden == []
+    missing, forbidden = check_articles(
+        "**I got it from:** Law 18-07, Articles 12, 13 et 45.",
+        ["12", "13", "45"],
+        [],
+    )
+    assert missing == [] and forbidden == []
 
     assert check_forbidden_laws("Law 18-07 (Art. 38)", ["18-05"]) == []
     assert check_forbidden_laws("Law 18-05 (Art. 8)", ["18-05"]) == ["18-05"]
@@ -260,5 +276,104 @@ def test_golden_eval_offline_passes() -> None:
     assert summary["direct_rate"] == 1.0, failures
     assert summary["article_rate"] == 1.0, failures
     assert summary["purity_rate"] == 1.0, failures
+    assert summary["live_rate"] == 1.0, failures
     assert not failures
     assert Path("eval/golden.json").exists()
+
+
+def test_live_eval_never_reports_offline_fallback_as_passed() -> None:
+    item = load_golden()[0]
+    results = evaluate_items(_offline_agent(), [item], required_live_provider="gemini")
+    row = results[0]
+    summary = summarize(results)
+
+    assert row["mode"] == "offline"
+    assert row["format_ok"] and row["content_ok"]
+    assert row["live_ok"] is False
+    assert row["ok"] is False
+    assert summary["live_rate"] == 0.0
+    assert summary["passed"] == 0
+    markdown = build_readable_answers(
+        results,
+        summary,
+        mode="gemini",
+        provider="gemini",
+        model="gemini-3.5-flash-lite",
+        generated_at="2026-12-24 12:00 UTC",
+    )
+    assert f"## {item['id']} ({item['lang']}) - FAIL" in markdown
+    assert "Failed checks:" in markdown
+    assert "live provider answer required, got mode: offline" in markdown
+
+
+def test_readable_answers_file_includes_questions_checks_and_full_answers(tmp_path: Path) -> None:
+    item = load_golden()[0]
+    results = evaluate_items(_offline_agent(), [item])
+    summary = summarize(results)
+    out = tmp_path / "gemini_answers.md"
+    write_readable_answers(
+        out,
+        results,
+        summary,
+        mode="gemini",
+        provider="gemini",
+        model="gemini-3.5-flash-lite",
+        generated_at="2026-12-24 12:00 UTC",
+    )
+    text = out.read_text(encoding="utf-8")
+
+    assert "# Golden evaluation answers" in text
+    assert "Provider: gemini" in text
+    assert "Model: gemini-3.5-flash-lite" in text
+    assert "Generated: 2026-12-24 12:00 UTC" in text
+    assert f"## {item['id']} ({item['lang']}) - PASS" in text
+    assert f"**Question ({item['lang']}):** {item['question']}" in text
+    assert "**Answer:**" in text
+    assert "**From your question:**" in text
+    assert "It depends" in text
+    assert "Failed checks:" not in text
+
+
+def test_gemini_eval_without_key_reports_not_run(monkeypatch, tmp_path: Path, capsys) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    out = tmp_path / "answers.md"
+    run_json = tmp_path / "run.json"
+
+    code = eval_answers.main(
+        [
+            "--mode",
+            "gemini",
+            "--only",
+            "en-aws-phone",
+            "--answers-out",
+            str(out),
+            "--json",
+            str(run_json),
+            "--strict",
+        ]
+    )
+    captured = capsys.readouterr().out
+
+    assert code == 2
+    assert "GEMINI_API_KEY is not configured" in captured
+    assert "NOT run" in captured
+    assert "no golden answers were tested" in captured
+    assert "Evaluation mode:" not in captured
+    assert "passed " not in captured
+    assert not out.exists()
+    assert not run_json.exists()
+
+
+def test_eval_cli_offline_writes_readable_answers(tmp_path: Path, capsys) -> None:
+    out = tmp_path / "offline_answers.md"
+
+    code = eval_answers.main(
+        ["--mode", "offline", "--only", "en-aws-phone", "--answers-out", str(out), "--strict"]
+    )
+    captured = capsys.readouterr().out
+
+    assert code == 0
+    assert "passed 1/1" in captured
+    assert "Readable answers written to" in captured
+    assert out.exists()
+    assert "## en-aws-phone (en) - PASS" in out.read_text(encoding="utf-8")

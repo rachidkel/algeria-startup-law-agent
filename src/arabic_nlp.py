@@ -53,8 +53,12 @@ _ARTICLE_ID_RE = re.compile(
 # "10 to 12", "10 إلى 12" (normalized "10 الي 12").
 _RANGE_CONNECTOR_RE = re.compile(r"\s*(?:[-–—]|to|a|au|الي|الى)\s*", re.IGNORECASE)
 
-# List separators between article numbers: "55, 56 and 67", "11 et 12", "38 و39".
-_LIST_SEP_RE = re.compile(r"\s*(?:,|،|/|&|\+|\bet\b|\band\b|\bou\b|\bor\b|و|ثم|\bthen\b)\s*", re.IGNORECASE)
+# List separators between article numbers: "55, 56 and 67", "12, 13, 44, and 67",
+# "11 et 12", "38 و39". Oxford-style ", and" / "، و" combines two separator tokens.
+_LIST_SEP_RE = re.compile(
+    r"\s*(?:(?:,|،|/|&|\+|\bet\b|\band\b|\bou\b|\bor\b|\bthen\b|و|ثم)\s*)+",
+    re.IGNORECASE,
+)
 
 # Unit words that mark a following number as a quantity, not another article in a list.
 _UNIT_AFTER_RE = re.compile(
