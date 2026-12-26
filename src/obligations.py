@@ -358,16 +358,19 @@ DUTIES: dict[str, Duty] = {
         law_code="22-23",
         must={
             "en": (
-                "Register free on anae.dz, stay under 5,000,000 DZD/year, pay the 0.5% IFU, and "
-                "switch to a company if you exceed the cap for 3 consecutive years."
+                "Register free on anae.dz (not CNRC), get the 5-year Auto-Entrepreneur card, stay "
+                "under 5,000,000 DZD/year, pay the 0.5% IFU, and switch to a company if you exceed "
+                "the cap for 3 consecutive years."
             ),
             "fr": (
-                "S'inscrire gratuitement sur anae.dz, rester sous 5 000 000 DZD/an, payer l'IFU "
+                "S'inscrire gratuitement sur anae.dz (pas au CNRC), obtenir la carte "
+                "d'Auto-Entrepreneur valable 5 ans, rester sous 5 000 000 DZD/an, payer l'IFU "
                 "de 0,5 % et passer en société si le plafond est dépassé 3 années de suite."
             ),
             "ar": (
-                "سجّل مجاناً على anae.dz، ابقَ تحت 5,000,000 دج سنوياً، ادفع IFU بنسبة 0.5%، "
-                "وانتقل إلى شركة إذا تجاوزت السقف 3 سنوات متتالية."
+                "سجّل مجاناً على anae.dz (وليس لدى CNRC)، واحصل على بطاقة المقاول الذاتي لمدة 5 "
+                "سنوات، وابقَ تحت 5,000,000 دج سنوياً، وادفع IFU بنسبة 0.5%، وانتقل إلى شركة إذا "
+                "تجاوزت السقف 3 سنوات متتالية."
             ),
         },
         if_not={
@@ -736,15 +739,15 @@ TOPIC_DUTIES: dict[str, Duty] = {
         law_code="18-07",
         topic="data_transfer",
         direct=_tri(
-            "It depends on compliance: you may store customer data on AWS or another foreign cloud only "
-            "if the ANPDP authorizes the cross-border transfer and the destination ensures a sufficient "
-            "level of protection (Arts. 44–45 of Law 18-07).",
-            "Cela dépend des conditions : vous pouvez stocker des données clients sur AWS ou un autre "
-            "cloud étranger uniquement si l'ANPDP autorise le transfert à l'étranger et si la "
+            "It depends on compliance: you may store customer data on AWS, Firebase or another foreign "
+            "cloud only if the ANPDP authorizes the cross-border transfer and the destination ensures a "
+            "sufficient level of protection (Arts. 44–45 of Law 18-07).",
+            "Cela dépend des conditions : vous pouvez stocker des données clients sur AWS, Firebase ou "
+            "un autre cloud étranger uniquement si l'ANPDP autorise le transfert à l'étranger et si la "
             "destination assure un niveau de protection suffisant (Art. 44-45 de la loi 18-07).",
-            "يتوقف ذلك على الشروط: يمكنك تخزين معطيات الزبائن على AWS أو أي سحابة أجنبية فقط إذا "
-            "رخّصت ANPDP بالنقل إلى الخارج وتوفر الجهة المقصودة مستوى حماية كافياً (المادتان 44-45 من "
-            "القانون 18-07).",
+            "يتوقف ذلك على الشروط: يمكنك تخزين معطيات الزبائن على AWS أو Firebase أو أي سحابة أجنبية "
+            "فقط إذا رخّصت ANPDP بالنقل إلى الخارج وتوفر الجهة المقصودة مستوى حماية كافياً (المادتان "
+            "44-45 من القانون 18-07).",
         ),
         must=_tri(
             "Get the ANPDP's prior authorization before any transfer abroad and ensure a sufficient "
@@ -785,6 +788,124 @@ TOPIC_DUTIES: dict[str, Duty] = {
             ("18-07", "38"),
             ("18-07", "45"),
             ("18-07", "56"),
+        ),
+        portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
+    ),
+    "data_retention": Duty(
+        law_code="18-07",
+        topic="data_retention",
+        direct=_tri(
+            "No specific retention duration is fixed by Law 18-07 or Law 25-11: keep personal data "
+            "only as long as needed for the stated purpose, apply appropriate security (Art. 38), "
+            "and keep the processing register (Art. 41 bis 2) and automated operations log "
+            "(Art. 41 bis 3) available to the ANPDP on request; the security or retention fine is "
+            "200,000–500,000 DZD (Art. 65).",
+            "Aucune durée de conservation précise n'est fixée par la loi 18-07 ni par la loi 25-11 : "
+            "conservez les données personnelles seulement le temps nécessaire à la finalité "
+            "déclarée, appliquez des mesures de sécurité appropriées (Art. 38) et tenez le registre "
+            "des activités de traitement (Art. 41 bis 2) et le carnet automatisé des opérations de "
+            "traitement (Art. 41 bis 3) à disposition de l'ANPDP sur demande ; l'amende pour "
+            "manquement à la sécurité ou à la conservation est de 200 000 à 500 000 DZD (Art. 65).",
+            "لا يحدد القانون 18-07 ولا القانون 25-11 مدة حفظ محددة للمعطيات الشخصية: احفظ المعطيات "
+            "فقط للمدة اللازمة للغرض المصرح به، واتخذ تدابير أمنية ملائمة (المادة 38)، وامسك سجل "
+            "أنشطة المعالجة (المادة 41 مكرر 2) وسجل آلي لعمليات المعالجة (المادة 41 مكرر 3) "
+            "واتحهما إلى ANPDP عند الطلب؛ وغرامة الإخلال بالأمن أو الحفظ من 200,000 إلى 500,000 "
+            "دج (المادة 65).",
+        ),
+        must=_tri(
+            "Keep personal data only as long as needed for the declared purpose, apply appropriate "
+            "security measures (Art. 38), keep the processing register (Art. 41 bis 2) and an "
+            "automated operations log (Art. 41 bis 3) available to the ANPDP on request, and comply "
+            "with the retention limits enforced by the ANPDP (Art. 65).",
+            "Conservez les données personnelles seulement le temps nécessaire à la finalité "
+            "déclarée, appliquez des mesures de sécurité appropriées (Art. 38), tenez le registre "
+            "des activités de traitement (Art. 41 bis 2) et le carnet automatisé des opérations de "
+            "traitement (Art. 41 bis 3) à disposition de l'ANPDP sur demande, et respectez les "
+            "limites de conservation contrôlées par l'ANPDP (Art. 65).",
+            "احفظ المعطيات الشخصية فقط للمدة اللازمة للغرض المصرح به، واتخذ تدابير أمنية ملائمة "
+            "(المادة 38)، وامسك سجل أنشطة المعالجة (المادة 41 مكرر 2) وسجل آلي لعمليات المعالجة "
+            "(المادة 41 مكرر 3) واتحهما إلى ANPDP عند الطلب، والتزم بحدود الحفظ التي تراقبها ANPDP "
+            "(المادة 65).",
+        ),
+        if_not=_tri(
+            "A fine of 200,000–500,000 DZD applies for security or retention breaches (Art. 65); "
+            "the processing register and automated operations log must still be kept and made "
+            "available to the ANPDP on request (Arts. 41 bis 2 and 41 bis 3).",
+            "Une amende de 200 000 à 500 000 DZD s'applique aux manquements à la sécurité ou à la "
+            "conservation (Art. 65) ; le registre des activités de traitement et le carnet "
+            "automatisé des opérations de traitement doivent rester tenus et disponibles pour "
+            "l'ANPDP sur demande (Art. 41 bis 2 et 41 bis 3).",
+            "غرامة من 200,000 إلى 500,000 دج عن الإخلال بواجبات الأمن أو الحفظ (المادة 65)؛ ويجب "
+            "الاستمرار في مسك سجل أنشطة المعالجة والسجل الآلي لعمليات المعالجة وإتاحتهما إلى "
+            "ANPDP عند الطلب (المادتان 41 مكرر 2 و41 مكرر 3).",
+        ),
+        refs=_tri(
+            "Law 18-07 (Arts. 38, 65); Law 25-11 (Arts. 41 bis 2, 41 bis 3)",
+            "Loi 18-07 (Art. 38, 65) ; loi 25-11 (Art. 41 bis 2, 41 bis 3)",
+            "القانون 18-07 (المواد 38، 65)؛ القانون 25-11 (المواد 41 مكرر 2، 41 مكرر 3)",
+        ),
+        articles=(
+            ("18-07", "38"),
+            ("18-07", "65"),
+            ("25-11", "41 bis 2"),
+            ("25-11", "41 bis 3"),
+        ),
+        portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
+    ),
+    "data_marketing": Duty(
+        law_code="18-07",
+        topic="data_marketing",
+        direct=_tri(
+            "You may send marketing SMS only with the customer's prior consent (opt-in) for "
+            "commercial prospecting, and you must respect their right to object at any time "
+            "(Art. 36 of Law 18-07).",
+            "Vous pouvez envoyer des SMS marketing uniquement avec le consentement préalable du "
+            "client (opt-in) pour la prospection commerciale, et vous devez respecter son droit "
+            "d'opposition à tout moment (Art. 36 de la loi 18-07).",
+            "يمكنك إرسال رسائل تسويقية فقط بموافقة مسبقة من الزبون لأغراض الاستهداف التجاري، ويجب "
+            "احترام حقه في الاعتراض في أي وقت (المادة 36 من القانون 18-07).",
+        ),
+        must=_tri(
+            "Get the customer's prior consent (opt-in) for marketing and let them object at any "
+            "time (Art. 36), declare the processing to the ANPDP on espace-rt.anpdp.dz before "
+            "starting (Arts. 12–13), get explicit consent (Art. 7), apply appropriate security "
+            "measures (Art. 38), designate a data protection officer (DPO) and send their contact "
+            "details to the ANPDP (Art. 41 bis), and keep a processing register (Art. 41 bis 2) "
+            "and an automated operations log (Art. 41 bis 3).",
+            "Recueillez le consentement préalable du client (opt-in) pour la prospection et "
+            "respectez son droit d'opposition à tout moment (Art. 36), déclarez le traitement à "
+            "l'ANPDP sur espace-rt.anpdp.dz avant de commencer (Art. 12-13), recueillez le "
+            "consentement explicite (Art. 7), appliquez des mesures de sécurité appropriées "
+            "(Art. 38), désignez un délégué à la protection des données (DPO) et communiquez ses "
+            "coordonnées à l'ANPDP (Art. 41 bis), et tenez un registre des activités de traitement "
+            "(Art. 41 bis 2) et un carnet automatisé des opérations de traitement (Art. 41 bis 3).",
+            "احصل على الموافقة المسبقة للزبون لأغراض التسويق واحترم حقه في الاعتراض في أي وقت "
+            "(المادة 36)، وصرّح بالمعالجة لدى ANPDP عبر espace-rt.anpdp.dz قبل البدء (المادتان "
+            "12-13)، واحصل على موافقة صريحة (المادة 7)، واتخذ تدابير أمنية ملائمة (المادة 38)، "
+            "وعيّن مندوباً لحماية المعطيات وأبلغ ANPDP بمعلومات الاتصال به (المادة 41 مكرر)، "
+            "وامسك سجل أنشطة المعالجة (المادة 41 مكرر 2) وسجلاً آلياً لعمليات المعالجة (المادة "
+            "41 مكرر 3).",
+        ),
+        if_not=_DATA_PENALTY_IF,
+        refs=_tri(
+            "Law 18-07 (Arts. 7, 12–13, 36, 38, 55, 56, 65); Law 25-11 (Arts. 41 bis, 41 bis 2, "
+            "41 bis 3)",
+            "Loi 18-07 (Art. 7, 12-13, 36, 38, 55, 56, 65) ; loi 25-11 (Art. 41 bis, 41 bis 2, "
+            "41 bis 3)",
+            "القانون 18-07 (المواد 7، 12-13، 36، 38، 55، 56، 65)؛ القانون 25-11 (المواد 41 مكرر، "
+            "41 مكرر 2، 41 مكرر 3)",
+        ),
+        articles=(
+            ("18-07", "7"),
+            ("18-07", "12-13"),
+            ("18-07", "36"),
+            ("18-07", "38"),
+            ("18-07", "55"),
+            ("18-07", "56"),
+            ("18-07", "65"),
+            ("25-11", "41 bis"),
+            ("25-11", "41 bis 2"),
+            ("25-11", "41 bis 3"),
         ),
         portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
     ),
@@ -852,6 +973,45 @@ TOPIC_DUTIES: dict[str, Duty] = {
             "القانون 18-07 (المواد 7، 12-13، 55)",
         ),
         articles=(("18-07", "55"), ("18-07", "7"), ("18-07", "12-13")),
+        portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
+    ),
+    "data_penalty_marketing": Duty(
+        law_code="18-07",
+        topic="data_penalty_marketing",
+        direct=_tri(
+            "Sending marketing SMS without the customer's prior consent, or despite their "
+            "objection, is punishable by imprisonment of 1–3 years and a fine of 100,000–300,000 "
+            "DZD (Art. 55 of Law 18-07, violating Arts. 7 and 36).",
+            "Envoyer des SMS marketing sans le consentement préalable du client, ou malgré son "
+            "opposition, est puni de 1 à 3 ans d'emprisonnement et d'une amende de 100 000 à "
+            "300 000 DZD (Art. 55 de la loi 18-07, en violation des Art. 7 et 36).",
+            "إرسال رسائل تسويقية دون موافقة مسبقة من الزبون أو رغم اعتراضه يعاقب بالحبس من 1 إلى 3 "
+            "سنوات وغرامة من 100,000 إلى 300,000 دج (المادة 55 من القانون 18-07، خرقاً للمادتين 7 "
+            "و36).",
+        ),
+        must=_tri(
+            "Get the customer's prior consent and respect their right to object to marketing "
+            "(Art. 36), declare the processing to the ANPDP (Arts. 12–13), and apply appropriate "
+            "security measures (Art. 38).",
+            "Recueillez le consentement préalable du client et respectez son droit d'opposition à "
+            "la prospection (Art. 36), déclarez le traitement à l'ANPDP (Art. 12-13) et appliquez "
+            "des mesures de sécurité appropriées (Art. 38).",
+            "احصل على الموافقة المسبقة للزبون واحترم حقه في الاعتراض على التسويق (المادة 36)، "
+            "وصرّح بالمعالجة لدى ANPDP (المادتان 12-13)، واتخذ تدابير أمنية ملائمة (المادة 38).",
+        ),
+        if_not=_IF_NOT_18_07["consent"],
+        refs=_tri(
+            "Law 18-07 (Arts. 7, 12–13, 36, 38, 55)",
+            "Loi 18-07 (Art. 7, 12-13, 36, 38, 55)",
+            "القانون 18-07 (المواد 7، 12-13، 36، 38، 55)",
+        ),
+        articles=(
+            ("18-07", "55"),
+            ("18-07", "7"),
+            ("18-07", "12-13"),
+            ("18-07", "36"),
+            ("18-07", "38"),
+        ),
         portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
     ),
     "data_penalty_transfer": Duty(
@@ -966,19 +1126,25 @@ TOPIC_DUTIES: dict[str, Duty] = {
         direct=_tri(
             "Apply online on startup.dz with the full dossier (CNRC extract, NIF, NIS, bylaws, business "
             "plan, CNAS/CASNOS proof) and meet the Art. 11 criteria (Algerian company, at most 8 years "
-            "old, innovative, at most 250 employees, majority locally held). The label lasts 4 years "
-            "(renewable once) and brings tax exemptions such as IBS/IRG/IFU for 4 years, subject to "
-            "the conditions of Decree 20-254 as amended by Decree 25-311.",
+            "old, innovative, at most 250 employees, majority locally held). The label lasts 4 years, "
+            "renewable once, and gives a full exemption from IBS/IRG/IFU (0%) for 4 years, extended by "
+            "2 additional years on renewal (up to 6 years total under the 2026 Finance Law), plus a VAT "
+            "exemption and a reduced customs duty (commonly 5%) on imported investment equipment.",
             "Déposez en ligne sur startup.dz le dossier complet (extrait CNRC, NIF, NIS, statuts, "
             "business plan, preuves CNAS/CASNOS) et remplissez les critères de l'Art. 11 (société "
             "algérienne, 8 ans au plus, innovante, 250 salariés au maximum, capital majoritairement "
-            "local). Le label dure 4 ans (renouvelable une fois) et ouvre des exonérations fiscales "
-            "comme l'IBS/IRG/IFU pendant 4 ans, selon le décret 20-254 modifié par le décret 25-311.",
+            "local). Le label dure 4 ans, renouvelable une fois, et ouvre une exonération totale "
+            "d'IBS/IRG/IFU (0 %) pendant 4 ans, prolongée de 2 ans supplémentaires en cas de "
+            "renouvellement (jusqu'à 6 ans au total selon la loi de finances 2026), ainsi qu'une "
+            "exonération de TVA et un droit de douane réduit (souvent 5 %) sur les équipements "
+            "d'investissement importés.",
             "قدّم طلباً إلكترونياً على startup.dz بملف كامل (مستخرج CNRC، NIF، NIS، القانون الأساسي، "
             "خطة العمل، إثبات CNAS/CASNOS) واستوفِ شروط المادة 11 (شركة خاضعة للقانون الجزائري، عمرها "
-            "8 سنوات كحد أقصى، مبتكرة، 250 عاملاً كحد أقصى، وأغلبية محلية في رأس المال). تُمنح العلامة "
-            "لمدة 4 سنوات قابلة للتجديد مرة واحدة وتوفر إعفاءات جبائية مثل IBS/IRG/IFU لمدة 4 سنوات "
-            "وفق أحكام المرسوم 20-254 المعدّل بالمرسوم 25-311.",
+            "8 سنوات كحد أقصى، مبتكرة، 250 عاملاً كحد أقصى، وأغلبية محلية في رأس المال). تدوم العلامة "
+            "4 سنوات قابلة للتجديد مرة واحدة، وتمنح إعفاء كاملاً من IBS وIRG وIFU بنسبة 0% لمدة 4 "
+            "سنوات، يُمدَّد سنتين إضافيتين عند التجديد (حتى 6 سنوات كحد أقصى بموجب قانون المالية "
+            "2026)، إضافة إلى الإعفاء من TVA ورسم جمركي مخفض (غالباً 5%) على معدات الاستثمار "
+            "المستوردة.",
         ),
         must=DUTIES["20-254"].must,
         if_not=DUTIES["20-254"].if_not,
@@ -1108,22 +1274,25 @@ TOPIC_DUTIES: dict[str, Duty] = {
         law_code="22-23",
         topic="auto_entrepreneur",
         direct=_tri(
-            "You can avoid tax penalties by complying with the Auto-Entrepreneur rules: register free "
-            "on anae.dz, stay under 5,000,000 DZD/year, pay the 0.5% IFU, and switch to a company if "
-            "you exceed the cap for 3 consecutive years (Law 22-23).",
-            "Vous pouvez éviter les sanctions fiscales en respectant les règles de l'auto-entrepreneur : "
-            "inscrivez-vous gratuitement sur anae.dz, restez sous 5 000 000 DZD/an, payez l'IFU de "
-            "0,5 % et passez en société si vous dépassez le plafond 3 années de suite (loi 22-23).",
-            "يمكنك تفادي العقوبات الجبائية بالامتثال لقواعد المقاول الذاتي: سجّل مجاناً على anae.dz، "
-            "وابقَ تحت 5,000,000 دج سنوياً، وادفع IFU بنسبة 0.5%، وانتقل إلى شركة إذا تجاوزت السقف "
-            "3 سنوات متتالية (القانون رقم 22-23).",
+            "The Auto-Entrepreneur pays the 0.5% IFU on turnover, capped at 5,000,000 DZD/year, and is "
+            "exempt from VAT below that threshold; register free on anae.dz (not CNRC), obtain the "
+            "5-year Auto-Entrepreneur card, and switch to a company if you exceed the cap for 3 "
+            "consecutive years (Law 22-23).",
+            "L'Auto-Entrepreneur paie l'IFU de 0,5 % du chiffre d'affaires, plafonné à 5 000 000 DZD/an, "
+            "et est exonéré de TVA sous ce seuil ; inscrivez-vous gratuitement sur anae.dz (pas au "
+            "CNRC), obtenez la carte d'Auto-Entrepreneur valable 5 ans et passez en société si vous "
+            "dépassez le plafond 3 années de suite (loi 22-23).",
+            "المقاول الذاتي (Auto-Entrepreneur) يدفع IFU بنسبة 0.5% من رقم الأعمال، بسقف 5,000,000 دج "
+            "سنوياً، ومعفى من TVA تحت هذا السقف؛ سجّل مجاناً على anae.dz (وليس لدى CNRC)، واحصل على "
+            "بطاقة المقاول الذاتي لمدة 5 سنوات، وانتقل إلى شركة إذا تجاوزت السقف 3 سنوات متتالية "
+            "(القانون 22-23).",
         ),
         must=DUTIES["22-23"].must,
         if_not=DUTIES["22-23"].if_not,
         refs=_tri(
             "Law 22-23 (Art. Auto-Entrepreneur)",
             "Loi 22-23 (Art. Auto-Entrepreneur)",
-            "القانون رقم 22-23 (المقاول الذاتي)",
+            "القانون رقم 22-23 (المقاول الذاتي / Auto-Entrepreneur)",
         ),
         articles=(("22-23", "Auto-Entrepreneur"),),
         portals=("https://anae.dz/", "https://www.mfdgi.gov.dz/"),
@@ -1191,7 +1360,24 @@ _PENALTY_INTENT_RE = re.compile(
 
 _TRANSFER_TERMS = (
     "transfer", "transfert", "abroad", "etranger", "cross-border", "crossborder",
-    "aws", "cloud", "gcp", "azure", "نقل", "خارج", "سحاب", "سحابه",
+    "aws", "cloud", "gcp", "azure", "firebase", "supabase", "vercel", "netlify",
+    "heroku", "digitalocean", "cloudflare", "openai", "anthropic",
+    "foreign ai", "foreign-ai", "ai api", "foreign api", "api etrangere", "api d'ia",
+    "ia etrangere", "foreign server", "serveur etranger", "foreign hosting",
+    "hebergement etranger", "hosted abroad", "stockage etranger", "cloud etranger",
+    "hors du pays", "outside algeria", "سيرفر", "خوادم", "خارج البلاد", "خارج الوطن",
+    "نقل", "خارج", "سحاب", "سحابه",
+)
+_MARKETING_TERMS = (
+    "marketing", "prospection", "prospecting", "publicite", "publicitaire",
+    "advertising", "newsletter", "sms", "رسايل تسويقيه", "تسويقيه", "تسويق",
+    "رسايل", "دعايه", "اعلان", "اعلانات",
+)
+_RETENTION_TERMS = (
+    "retention", "retain", "conserver", "conservation", "duree de conservation",
+    "how long", "combien de temps", "storage period", "keep data",
+    "keep personal data", "مده حفظ", "مده الحفظ", "حفظ", "فتره الحفظ",
+    "مده الاحتفاظ", "الاحتفاظ",
 )
 _CONSENT_TERMS = ("consent", "consentement", "موافقه", "prospecting", "استهداف")
 _DECLARE_TERMS = (
@@ -1229,11 +1415,16 @@ _STARTUP_TERMS = (
 _SCALEUP_TERMS = ("scale-up", "scaleup", "scale up", "25-311")
 _SAS_RE = re.compile(r"(?<![a-z])(?:sas|spas|spasu|22-09)(?![a-z])")
 _FOREIGN_TERMS = (
-    "foreign", "etranger", "اجنبي", "100%", "51/49", "51-49", "aapi", "22-18",
+    "foreign ownership", "foreign owner", "foreign investor", "foreign company",
+    "foreigner", "own 100", "detention etrangere", "investissement etranger",
+    "actionnaire etranger", "societe etrangere", "proprietaire etranger",
+    "100%", "51/49", "51-49", "aapi", "22-18",
+    "ملكيه اجنبيه", "مالك اجنبي", "مستثمر اجنبي", "شركه اجنبيه", "استثمار اجنبي",
+    "تملك اجنبي", "مساهم اجنبي",
 )
 _AUTO_TERMS = (
     "auto-entrepreneur", "auto entrepreneur", "autoentrepreneur", "22-23", "anae",
-    "freelance", "مقاول ذاتي",
+    "freelance", "المقاول الذاتي", "مقاول ذاتي",
 )
 _TAX_TERMS = (
     "tax", "taxes", "impot", "impots", "fiscal", "fiscale", "dgi", "ifu", "tva",
@@ -1264,6 +1455,13 @@ _TOPIC_ORDER = (
     "data_protect",
     "data_dpo",
     "data_transfer",
+    "data_retention",
+    "data_marketing",
+    "data_penalty_declare",
+    "data_penalty_consent",
+    "data_penalty_marketing",
+    "data_penalty_transfer",
+    "data_penalty_dpo",
     "company_creation",
     "generic",
 )
@@ -1273,12 +1471,25 @@ def _has_any(query: str, terms: tuple[str, ...]) -> bool:
     return any(term in query for term in terms)
 
 
+def _has_retention_intent(query: str) -> bool:
+    """Retention intent only counts with data/processing context (not e.g. label duration)."""
+    if not _has_any(query, _RETENTION_TERMS):
+        return False
+    context_terms = _DATA_TERMS + _DPO_TERMS + (
+        "register", "registre", "سجل", "log", "carnet", "operations", "processing",
+        "traitement", "معالجه", "المعالجه", "انشطه",
+    )
+    return _has_any(query, context_terms)
+
+
 def _data_penalty_topic(query: str) -> str:
     """Pick the single offence article matching a penalty question about data processing."""
     if _has_any(query, _DPO_TERMS):
         return "data_penalty_dpo"
     if _has_any(query, _TRANSFER_TERMS):
         return "data_penalty_transfer"
+    if _has_any(query, _MARKETING_TERMS):
+        return "data_penalty_marketing"
     if _has_any(query, _CONSENT_TERMS):
         return "data_penalty_consent"
     return "data_penalty_declare"
@@ -1288,6 +1499,10 @@ def _data_topic(query: str) -> str:
     """Pick the most specific lawful-data obligation topic for a non-penalty question."""
     if _has_any(query, _TRANSFER_TERMS):
         return "data_transfer"
+    if _has_retention_intent(query):
+        return "data_retention"
+    if _has_any(query, _MARKETING_TERMS):
+        return "data_marketing"
     if _has_any(query, _DPO_TERMS):
         return "data_dpo"
     if _has_any(query, _PROTECT_TERMS):
@@ -1313,7 +1528,13 @@ def select_duties(
     if is_breach_query(query):
         return [TOPIC_DUTIES["breach"]]
 
-    data_signal = _has_any(query, _DATA_TERMS) or _has_any(query, _DPO_TERMS)
+    retention_data = _has_retention_intent(query)
+    data_signal = (
+        _has_any(query, _DATA_TERMS)
+        or _has_any(query, _DPO_TERMS)
+        or _has_any(query, _MARKETING_TERMS)
+        or retention_data
+    )
     if _PENALTY_INTENT_RE.search(query) and data_signal:
         return [TOPIC_DUTIES[_data_penalty_topic(query)]]
 

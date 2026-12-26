@@ -52,6 +52,9 @@ jobs:
       - name: Run offline golden-question evaluation
         run: python scripts/eval_answers.py --mode offline --strict
 
+      - name: Run offline held-out-question evaluation
+        run: python scripts/eval_answers.py --dataset heldout --mode offline --strict
+
   ui-smoke:
     name: UI smoke (Playwright, offline)
     runs-on: ubuntu-latest

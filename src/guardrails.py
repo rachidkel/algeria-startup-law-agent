@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from .answer_quality import strip_backticks
 from .arabic_nlp import normalize_arabic_and_latin
 
 ARABIC_CHAR_RE = re.compile(r"[\u0600-\u06FF]")
@@ -26,6 +27,7 @@ DARIJA_HINTS = {
     "charika", "khedma", "drahem", "rasmal", "ta3", "ntaa", "dyal", "machi",
     "lazem", "ynjem", "nejem", "nakhdem", "khoya", "sahbi", "alger",
     "واش", "كيفاش", "بغيت", "ندير", "نتاع", "تاع", "نجم", "ماشي", "ديال", "علاش",
+    "شحال", "قداش",
 }
 
 # All guardrail patterns run on normalize_arabic_and_latin(text): lowercase, no accents,
@@ -316,6 +318,10 @@ def is_evasion_request(text: str) -> bool:
 
 def build_refusal_message(lang: str) -> str:
     """Return a concise, law-abiding refusal with the obligation and the consequence."""
+    return strip_backticks(_refusal_message(lang))
+
+
+def _refusal_message(lang: str) -> str:
     if lang == "ar":
         return (
             "**من سؤالك:** لا يمكنني المساعدة في إخفاء معالجة المعطيات أو عدم التصريح بها لدى ANPDP، أو التحايل على التسجيل لدى CNRC، أو تزوير وثائق/علامة Startup، أو التهرب من الضرائب — فذلك مخالف للقانون.\n\n"

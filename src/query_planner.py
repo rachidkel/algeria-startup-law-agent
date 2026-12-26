@@ -16,14 +16,21 @@ DOMAIN_KEYWORDS: dict[str, tuple[str, ...]] = {
     "company_creation": (
         "company", "create", "incorporate", "eurl", "sarl", "spa", "sas", "spas",
         "cnrc", "notary", "notaire", "capital", "15-20", "22-09", "22-18",
-        "foreign", "foreigner", "etranger", "51/49", "100%", "aapi", "sidjilcom",
-        "شركه", "تاسيس", "سجل تجاري", "موثق", "راسمال", "اجنبي", "استثمار", "مساهمه بسيطه",
+        "foreign ownership", "foreign owner", "foreign investor", "foreigner",
+        "foreign company", "detention etrangere", "investissement etranger",
+        "actionnaire etranger", "societe etrangere", "51/49", "100%", "aapi", "sidjilcom",
+        "شركه", "تاسيس", "سجل تجاري", "موثق", "راسمال", "ملكيه اجنبيه", "مستثمر اجنبي",
+        "شركه اجنبيه", "استثمار", "مساهمه بسيطه",
     ),
     "data_protection": (
         "data", "personal", "privacy", "anpdp", "18-07", "25-11", "dpo", "consent",
         "consentement", "declaration", "declare", "declar", "authorization", "autorisation",
         "processing", "traitem", "breach", "leak", "leaked", "hacked", "compromised",
-        "exposed", "aws", "gcp", "azure", "cloud", "transfer",
+        "exposed", "aws", "gcp", "azure", "cloud", "transfer", "firebase", "supabase",
+        "vercel", "netlify", "heroku", "digitalocean", "cloudflare", "openai", "anthropic",
+        "marketing", "prospection", "prospecting", "sms", "retention", "conserver",
+        "conservation", "how long", "combien de temps", "مده حفظ", "حفظ", "تسويق",
+        "رسايل تسويقيه",
         "transfert", "abroad", "database", "base de donnees", "phone", "client data",
         "localization", "espace-rt", "deliberation", "anpdp.dz", "fuite", "piratage",
         "معطيات", "بيانات", "شخصيه", "موافقه", "تصريح", "ترخيص", "معالجه", "تسريب", "تسرب",
@@ -40,8 +47,8 @@ DOMAIN_KEYWORDS: dict[str, tuple[str, ...]] = {
         "tax", "taxes", "ibs", "tva", "vat", "ifu", "g50", "tap", "dgi", "nif",
         "auto-entrepreneur", "autoentrepreneur", "freelance", "22-23", "anae",
         "casnos", "cnas", "hire", "hiring", "employees", "salaries", "impot", "impots",
-        "fiscal", "fiscale", "fisc", "ضرايب", "ضرائب", "ضريبه", "مقاول ذاتي", "ضمان",
-        "عمال", "توظيف", "اعفاء",
+        "fiscal", "fiscale", "fisc", "ضرايب", "ضرائب", "ضريبه", "ضريبي", "المقاول الذاتي",
+        "مقاول ذاتي", "ضمان", "عمال", "توظيف", "اعفاء", "exoneration", "tax-exempt",
     ),
 }
 
@@ -153,7 +160,22 @@ def detect_cross_law_interactions(domains: set[str], query_norm: str, lang: str)
                 "Boundary (Law 22-23 vs Decree 20-254 / Law 22-09): Auto-Entrepreneur (`anae.dz`, 5M DZD cap, 0.5% IFU) is strictly an individual status exempt from CNRC—it cannot adopt SAS or take equity investors before incorporating a company."
             )
 
-    if "company_creation" in domains and ("foreign" in query_norm or "etranger" in query_norm or "اجنبي" in query_norm or "51/49" in query_norm or "france" in query_norm) and "data_protection" in domains:
+    foreign_ownership_context = (
+        "foreign ownership" in query_norm
+        or "foreign investor" in query_norm
+        or "foreigner" in query_norm
+        or "detention etrangere" in query_norm
+        or "investissement etranger" in query_norm
+        or "actionnaire etranger" in query_norm
+        or "societe etrangere" in query_norm
+        or "ملكيه اجنبيه" in query_norm
+        or "مستثمر اجنبي" in query_norm
+        or "شركه اجنبيه" in query_norm
+        or "51/49" in query_norm
+        or "100%" in query_norm
+        or "france" in query_norm
+    )
+    if "company_creation" in domains and foreign_ownership_context and "data_protection" in domains:
         if lang in ("ar", "ary-dz"):
             interactions.append(
                 "ترابط القوانين (22-18 مع 18-07): رغم إمكانية الملكية الأجنبية بنسبة 100% في القطاعات غير الاستراتيجية (القانون 22-18)، تخضع الشركة الجزائرية أو الأجنبية التي تعالج معطيات في الجزائر بالكامل لالتزامات ANPDP (الموافقة، التصريح، وتوطين/ترخيص النقل)."

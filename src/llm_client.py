@@ -9,6 +9,12 @@ import urllib.error
 import urllib.request
 from typing import Callable
 
+from .answer_quality import (
+    DUTY_HEADERS as _DUTY_HEADERS,
+    TEMPLATE_HEADERS as _TEMPLATE_HEADERS,
+    strip_backticks,
+    validate_gemini_answer,
+)
 from .article_store import LegalArticle
 from .config import Settings
 from .kb_loader import LegalChunk
@@ -445,7 +451,7 @@ def _arabic_article_label(art: LegalArticle) -> str:
 def _clean_markdown(text: str) -> str:
     """Remove bold/backtick clutter and list prefixes for clean plain-language sentences."""
     text = re.sub(r"^(?:[-*]|\d+\.)\s+", "", text.strip())
-    text = text.replace("**", "")
+    text = text.replace("**", "").replace("`", "")
     return text.strip()
 
 
@@ -581,20 +587,6 @@ def _best_extra_sentence(
     return best
 
 
-_TEMPLATE_HEADERS = {
-    "ar": ("من سؤالك:", "أخذته من:"),
-    "ary-dz": ("من سؤالك:", "لقيتها في:"),
-    "fr": ("D'après votre question :", "Je l'ai trouvé dans :"),
-    "en": ("From your question:", "I got it from:"),
-}
-
-_DUTY_HEADERS = {
-    "ar": ("ما يجب عليك فعله:", "إذا لم تفعل:"),
-    "ary-dz": ("واش لازم تدير:", "إذا ما درتوش:"),
-    "fr": ("Ce que vous devez faire :", "Si vous ne le faites pas :"),
-    "en": ("What you must do:", "If you don't:"),
-}
-
 _DUTY_MARKERS = (
     "what you must do",
     "ce que vous devez faire",
@@ -652,7 +644,7 @@ def _refs_text(ref_lines: list[str]) -> str:
         ln = ln.replace("**", "").strip()
         if ln:
             cleaned.append(ln)
-    return " | ".join(cleaned)[:600]
+    return strip_backticks(" | ".join(cleaned))[:600]
 
 
 def _duty_lines(duties: list[Duty] | None, lang: str) -> list[str]:
@@ -693,6 +685,7 @@ for _lang_targets in _LABEL_TARGETS.values():
 
 def canonicalize_labels(answer: str, lang: str) -> str:
     """Rewrite the four line labels into the target language (e.g. Darija vs Arabic mix-ups)."""
+    answer = strip_backticks(answer)
     targets = _LABEL_TARGETS.get(lang)
     if not targets:
         return answer
@@ -727,8 +720,15 @@ def normalize_short_answer(
     lang: str,
     max_sentences: int = 3,
     duties: list[Duty] | None = None,
+    insert_missing_duties: bool = True,
 ) -> str:
-    """Force any LLM output into the short 'from your question / must do / if not / source' format."""
+    """Force any LLM output into the short 'from your question / must do / if not / source' format.
+
+    When ``insert_missing_duties`` is False (used for Gemini validation), a missing or
+    non-templated reply is left incomplete on purpose so validation can reject it
+    instead of silently fabricating the missing lines.
+    """
+    answer = strip_backticks(answer)
     ans_hdr, ref_hdr = _TEMPLATE_HEADERS[lang]
     raw_lines = [ln.strip() for ln in answer.splitlines()]
     ref_lines = [
@@ -759,12 +759,16 @@ def normalize_short_answer(
                     ln = f"{label} {' '.join(sentences)}".rstrip()
             out.append(ln)
         has_duties = any(marker in "\n".join(out).lower() for marker in _DUTY_MARKERS)
-        if not has_duties:
+        if not has_duties and insert_missing_duties:
             out = out[:1] + _duty_lines(duties, lang) + out[1:]
         compact = "\n".join(out).strip()
         if ref_lines and ref_hdr.lower() not in compact.lower():
             compact += f"\n\n**{ref_hdr}** {_refs_text(ref_lines)}"
-        return canonicalize_labels(compact, lang)
+        return strip_backticks(canonicalize_labels(compact, lang))
+
+    if not insert_missing_duties:
+        # Do not repair a non-templated live reply: let validation detect the missing format.
+        return canonicalize_labels(answer.strip(), lang)
 
     body_lines = [
         ln
@@ -780,7 +784,7 @@ def normalize_short_answer(
     refs = _refs_text(ref_lines) or "startup.dz | espace-rt.anpdp.dz | joradp.dz"
     lines = [f"**{ans_hdr}** {body}", *_duty_lines(duties, lang)]
     lines.append(f"\n**{ref_hdr}** {refs}")
-    return "\n".join(lines)
+    return strip_backticks("\n".join(lines))
 
 
 def _fallback_reason(exc: Exception) -> str:
@@ -904,7 +908,7 @@ def _synthesize_breach_offline(lang: str) -> str:
         f"**{if_hdr}** {data['if_not']}",
         f"\n**{ref_hdr}** {data['refs']}",
     ]
-    return "\n".join(lines)
+    return strip_backticks("\n".join(lines))
 
 
 def _join_unique(values: list[str], sep: str) -> str:
@@ -972,13 +976,15 @@ def _custom_chunk_answer(
     must_text = _join_unique(musts, " ") or TOPIC_DUTIES["generic"].text(lang)[0]
     if_text = _join_unique(if_nots, " ") or TOPIC_DUTIES["generic"].text(lang)[1]
     refs_text = _join_unique(refs, " | ") or TOPIC_DUTIES["generic"].refs_text(lang)
-    return "\n".join(
-        [
-            f"**{ans_hdr}** {direct}",
-            f"**{must_hdr}** {must_text}",
-            f"**{if_hdr}** {if_text}",
-            f"**{ref_hdr}** {refs_text}",
-        ]
+    return strip_backticks(
+        "\n".join(
+            [
+                f"**{ans_hdr}** {direct}",
+                f"**{must_hdr}** {must_text}",
+                f"**{if_hdr}** {if_text}",
+                f"**{ref_hdr}** {refs_text}",
+            ]
+        )
     )
 
 
@@ -1025,13 +1031,48 @@ def _synthesize_offline(
     if_text = _join_unique(if_nots, " ") or TOPIC_DUTIES["generic"].text(lang)[1]
     refs_text = _join_unique(refs, " | ") or TOPIC_DUTIES["generic"].refs_text(lang)
 
-    return "\n".join(
-        [
-            f"**{ans_hdr}** {direct_text}",
-            f"**{must_hdr}** {must_text}",
-            f"**{if_hdr}** {if_text}",
-            f"**{ref_hdr}** {refs_text}",
-        ]
+    return strip_backticks(
+        "\n".join(
+            [
+                f"**{ans_hdr}** {direct_text}",
+                f"**{must_hdr}** {must_text}",
+                f"**{if_hdr}** {if_text}",
+                f"**{ref_hdr}** {refs_text}",
+            ]
+        )
+    )
+
+
+def _prepare_gemini_answer(raw: str, lang: str, duties: list[Duty] | None) -> str:
+    """Strip backticks, canonicalize labels and normalise without fabricating missing lines."""
+    cleaned = strip_backticks(raw or "").strip()
+    cleaned = canonicalize_labels(cleaned, lang)
+    return normalize_short_answer(
+        cleaned, lang, duties=duties, insert_missing_duties=False
+    )
+
+
+def _gemini_correction_prompt(lang: str, reason: str) -> str:
+    """Corrective user prompt sent once when Gemini's first reply fails validation."""
+    lang_name = {
+        "en": "English",
+        "fr": "French",
+        "ar": "Arabic",
+        "ary-dz": "Algerian Darija",
+    }.get(lang, "English")
+    ans_hdr, ref_hdr = _TEMPLATE_HEADERS[lang]
+    must_hdr, if_hdr = _DUTY_HEADERS[lang]
+    issue = "wrong language" if reason == "wrong_language" else "incomplete / malformed answer"
+    return (
+        f"Your previous reply failed validation ({issue}). Rewrite the complete answer ONLY in "
+        f"{lang_name} with exactly these four labelled lines, in this order, and nothing else:\n"
+        f"1) **{ans_hdr}** <direct answer>\n"
+        f"2) **{must_hdr}** <practical obligation(s)>\n"
+        f"3) **{if_hdr}** <concrete consequence>\n"
+        f"4) **{ref_hdr}** <exact law, article number and official portal>\n"
+        "Every line must be non-empty and end with a complete sentence (no '...' or '…'). "
+        "Use all four correct labels for the target language even if the context is in another language. "
+        "Do not add headings, bullet lists, or extra lines."
     )
 
 
@@ -1138,32 +1179,58 @@ def generate_answer(
 
     # A provider outage (e.g. 503) must never leave the user without an answer:
     # fall back to the grounded offline synthesizer.
-    offline_answer = _synthesize_offline(lang, plan, results, matched_articles, intake_questions)
+    offline_answer = strip_backticks(
+        _synthesize_offline(lang, plan, results, matched_articles, intake_questions)
+    )
+
+    def _emit_offline(reason: str) -> tuple[str, str, str]:
+        if on_delta is not None:
+            on_delta(offline_answer)
+        return offline_answer, "offline", reason
+
     if provider == "gemini":
         try:
-            raw = _call_gemini_resilient(settings, system_prompt, messages, on_delta=on_delta)
-            return normalize_short_answer(raw, lang, duties=duties), "gemini", ""
+            raw = _call_gemini_resilient(settings, system_prompt, messages)
+            answer = _prepare_gemini_answer(raw, lang, duties)
+            ok, reason = validate_gemini_answer(answer, lang)
+            if not ok:
+                corrective_messages = [
+                    *messages,
+                    {"role": "assistant", "content": raw},
+                    {
+                        "role": "user",
+                        "content": _gemini_correction_prompt(lang, reason),
+                    },
+                ]
+                raw_retry = _call_gemini_resilient(settings, system_prompt, corrective_messages)
+                retry_answer = _prepare_gemini_answer(raw_retry, lang, duties)
+                ok, reason = validate_gemini_answer(retry_answer, lang)
+                answer = retry_answer
+            if not ok:
+                return _emit_offline(reason or "incomplete_answer")
+            answer = strip_backticks(answer)
+            if on_delta is not None:
+                on_delta(answer)
+            return answer, "gemini", ""
         except Exception as exc:  # noqa: BLE001 - provider/network failure
-            return offline_answer, "offline", _fallback_reason(exc)
+            return _emit_offline(_fallback_reason(exc))
     if provider == "openai":
         try:
             raw = _call_openai(settings, system_prompt, messages)
-            answer = normalize_short_answer(raw, lang, duties=duties)
+            answer = strip_backticks(normalize_short_answer(raw, lang, duties=duties))
             if on_delta is not None:
                 on_delta(answer)
             return answer, "openai", ""
         except Exception as exc:  # noqa: BLE001
-            return offline_answer, "offline", _fallback_reason(exc)
+            return _emit_offline(_fallback_reason(exc))
     if provider == "anthropic":
         try:
             raw = _call_anthropic(settings, system_prompt, messages)
-            answer = normalize_short_answer(raw, lang, duties=duties)
+            answer = strip_backticks(normalize_short_answer(raw, lang, duties=duties))
             if on_delta is not None:
                 on_delta(answer)
             return answer, "anthropic", ""
         except Exception as exc:  # noqa: BLE001
-            return offline_answer, "offline", _fallback_reason(exc)
+            return _emit_offline(_fallback_reason(exc))
 
-    if on_delta is not None:
-        on_delta(offline_answer)
-    return offline_answer, "offline", ""
+    return _emit_offline("")
