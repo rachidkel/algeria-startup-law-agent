@@ -4,4 +4,6 @@ __pycache__/
 knowledge/legal_index.db
 .pytest_cache/
 eval/last_*.json
+!eval/last_gemini_run.json
+!eval/last_gemini_heldout_run.json
 data/
