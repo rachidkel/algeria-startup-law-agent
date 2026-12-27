@@ -617,12 +617,18 @@ def test_manifest_and_docs_use_honest_review_status() -> None:
     assert "last_verified" not in manifest
 
     review = manifest["source_review"]
-    assert review["article_records_total"] == 37
-    assert review["article_records_compared_with_joradp"] == 34
+    assert review["article_records_total"] == 39
+    assert review["article_records_compared_with_joradp"] == 36
     assert review["article_records_not_compared_with_joradp"] == 3
     compared = " ".join(review["compared_with_joradp"])
     not_compared = " ".join(review["not_compared_with_joradp"])
-    assert "25-11" in compared and "18-07" in compared and "18-05" in compared
+    assert (
+        "25-11" in compared
+        and "25-10" in compared
+        and "18-07" in compared
+        and "18-05" in compared
+    )
+    assert "6 bis" in compared and "31 bis" in compared
     for code in ("22-09", "22-18", "22-23"):
         assert code in not_compared
         assert code not in compared
@@ -675,9 +681,14 @@ def test_manifest_and_docs_use_honest_review_status() -> None:
         "34 core automated tests",
         "22-question golden",
         "22/22 golden questions",
+        "37 article records",
+        "34 compared with official JORADP texts",
     ):
         assert stale not in readme, stale
-    assert "34" in readme and "37" in readme
+    assert "39" in readme and "36" in readme
+    assert "34 retrieval chunks" in readme
+    assert "37-question golden" in readme or "37 golden" in readme
+    assert "25-10" in readme
     assert "last_reviewed" in readme
     assert "classifier" in readme.lower()
 

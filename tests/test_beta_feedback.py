@@ -153,6 +153,7 @@ def test_lawyer_review_checklist_lists_claims_articles_and_honest_statuses() -> 
         "Not compared",
         "Law No. 18-07",
         "Law No. 25-11",
+        "Law No. 25-10",
         "Law No. 18-05",
         "Decree 20-254",
         "Decree 25-311",
@@ -177,6 +178,11 @@ def test_lawyer_review_checklist_lists_claims_articles_and_honest_statuses() -> 
     assert "Art. 45" in derogation and "Compared with JORADP" in derogation
     deliberation = row("Deliberation No. 01 (24 December 2025) defines")
     assert "Not compared" in deliberation and "Compared with JORADP" not in deliberation
+    crypto_ban = row("**Crypto / virtual assets ban:**")
+    assert "Law 25-10" in crypto_ban and "Art. 6 bis" in crypto_ban
+    assert "Compared with JORADP" in crypto_ban
+    crypto_penalty = row("**Crypto penalty:**")
+    assert "Art. 31 bis" in crypto_penalty and "Compared with JORADP" in crypto_penalty
     for secondary in ("Law 22-09 (5 May 2022) |", "Law 22-18 |", "Law 22-23; Decree 23-197"):
         line = row(secondary)
         assert "Not compared" in line and "Compared with JORADP" not in line
@@ -192,9 +198,9 @@ def test_readme_describes_beta_feedback_and_actual_eval_behavior() -> None:
         "--mode gemini",
         "--answers-out",
         "eval/gemini_answers.md",
-        "84 core",
+        "90 core",
         "6 Playwright UI smoke tests",
-        "90 tests",
+        "96 tests",
         "37-question golden",
         "37/37 golden questions",
         "--dataset heldout",
@@ -203,8 +209,11 @@ def test_readme_describes_beta_feedback_and_actual_eval_behavior() -> None:
         "15/15 held-out questions",
         "eval/gemini_heldout_answers.md",
         "line-2 duties",
-        "34",
+        "34 retrieval chunks",
         "37",
+        "36",
+        "39",
+        "25-10",
         "last_reviewed",
         "classifier",
     ):
@@ -219,6 +228,9 @@ def test_readme_describes_beta_feedback_and_actual_eval_behavior() -> None:
         "63 tests",
         "10/37",
         "36 articles",
+        "37 article records",
+        "34 compared with official",
+        "336 articles",
         "readabl e",
     ):
         assert stale not in readme, stale

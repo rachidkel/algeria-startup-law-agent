@@ -18,7 +18,7 @@ ARABIC_SUFFIXES = ("ات", "ون", "ين", "ية", "ها", "هم", "هن", "كم
 
 # Known Algerian law/decree codes (recognised wherever they appear, even without "Law").
 LAW_CODE_RE = re.compile(
-    r"(?<![\d-])(?:18-07|25-11|20-254|25-311|22-09|22-18|18-05|22-23|15-20|18-04|09-04|23-197)(?![\d-])"
+    r"(?<![\d-])(?:18-07|25-11|25-10|05-01|20-254|25-311|22-09|22-18|18-05|22-23|15-20|18-04|09-04|23-197)(?![\d-])"
 )
 
 # Explicit law/decree mentions capture arbitrary codes too (e.g. "Law 99-99").

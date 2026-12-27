@@ -3,7 +3,7 @@
 This file is a hand-off checklist for a qualified Algerian lawyer. It is **not** a legal opinion and does not mean that a lawyer has reviewed or approved the assistant. Its purpose is to list every legal claim the assistant can rely on, the article it comes from, and whether that claim has actually been compared with the official text.
 
 - Corpus snapshot: `knowledge/manifest.json` (`last_reviewed: 2026-12-23`).
-- Article records: **37 total** — **34 compared with official JORADP texts** and **3 secondary summaries not compared with JORADP**.
+- Article records: **39 total** — **36 compared with official JORADP texts** (including the two Law No. 25-10 crypto-ban articles) and **3 secondary summaries not compared with JORADP**.
 - **Status rule:** a claim is marked `Compared with JORADP` only where the corpus record or curated guide was compared with the official JORADP text as recorded in the manifest. Everything else is marked as not compared. Nothing in this file should be described as "verified" unless it has that status.
 - "Official-text check" below records the current corpus status. A lawyer should still confirm the current consolidated text, any later amendments, and how the rule applies to the specific startup.
 
@@ -45,6 +45,15 @@ Both laws are recorded in `knowledge/manifest.json` as compared with official JO
 | 21 | Law 25-11 Art. 3 inserts Law 18-07 Art. 27 bis: ANPDP regional control and audit poles. | Law 25-11, Art. 3 | **Compared with JORADP** | — |
 | 22 | Law 25-11 Art. 6 inserts Title V bis (Arts. 45 bis–45 bis 14) applying only to law-enforcement/public-security processing, including DPIA (Art. 45 bis 6) and 5-day breach notification (Art. 45 bis 8). | Law 25-11, Arts. 6 and 45 bis 8 | **Compared with JORADP** | The 5-day deadline is **not** the general startup deadline and does not replace Art. 43. |
 | 23 | Law 25-11 Art. 7 repeals Law 18-07 Arts. 10 and 11. | Law 25-11, Art. 7 | **Compared with JORADP** | — |
+
+## 1 bis. Virtual assets and crypto — Law No. 25-10 (24 July 2025)
+
+Law No. 25-10 (Official Journal No. 48 of 2025) is recorded in `knowledge/manifest.json` as compared with the official French and Arabic JORADP PDFs (2 article records). It amends and supplements Law No. 05-01 on money and credit.
+
+| # | Legal claim relied on by the assistant | Article / source | Official-text check | Notes for the lawyer |
+| --- | --- | --- | --- | --- |
+| 23 bis | **Crypto / virtual assets ban:** Law 25-10 inserts Art. 6 bis into Law 05-01, prohibiting issuing, buying, selling, using, holding, trading or promoting virtual assets in any form, and creating, operating or exploiting virtual-asset exchange platforms, as well as crypto mining. | Law 25-10, Art. 5 inserting Law 05-01, Art. 6 bis | **Compared with JORADP** | Confirm the consolidated text of Law 05-01 and any later amendments; the assistant's answer to crypto-exchange questions is "No". |
+| 23 ter | **Crypto penalty:** breach of Art. 6 bis is punishable by imprisonment of 2 months to 1 year and/or a fine of 200,000 to 1,000,000 DZD. | Law 25-10, Art. 13 inserting Law 05-01, Art. 31 bis | **Compared with JORADP** | Confirm the exact penalty wording in the official text and whether other offences/penalties may also apply. |
 
 ## 2. ANPDP Deliberation No. 01 (24 December 2025) on DPOs
 

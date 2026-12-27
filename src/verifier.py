@@ -42,6 +42,10 @@ _ABBREV_BEFORE_PERIOD_RE = re.compile(
 _COMPATIBLE_LAWS: dict[str, set[str]] = {
     "18-07": {"25-11"},
     "25-11": {"18-07"},
+    # Law 25-10 inserts Arts. 6 bis and 31 bis into Law 05-01; both citations
+    # refer to the same amended statute.
+    "25-10": {"05-01"},
+    "05-01": {"25-10"},
 }
 
 

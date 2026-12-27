@@ -18,6 +18,7 @@ DOMAIN_LAW_MAP: dict[str, set[str]] = {
     "data_protection": {"18-07", "25-11"},
     "ecommerce_digital": {"18-05", "18-04", "09-04"},
     "taxes_social_autoentrepreneur": {"22-23"},
+    "crypto_assets": {"25-10"},
 }
 
 

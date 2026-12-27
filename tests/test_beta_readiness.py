@@ -25,7 +25,14 @@ from scripts.eval_answers import (
     summarize,
 )
 from src.agent import StartupLawAgent
-from src.answer_quality import answer_lines, check_language_purity, validate_gemini_answer
+from src.answer_quality import (
+    answer_lines,
+    check_four_line_format,
+    check_language_purity,
+    check_no_ellipsis,
+    content_norm,
+    validate_gemini_answer,
+)
 from src.config import BASE_DIR, Settings
 from src.guardrails import build_refusal_message, detect_language, is_evasion_request
 from src.llm_client import (
@@ -34,7 +41,13 @@ from src.llm_client import (
     generate_answer,
     normalize_short_answer,
 )
-from src.obligations import TOPIC_DUTIES
+from src.obligations import (
+    ROUTING_TOPICS,
+    TOPIC_DESCRIPTIONS,
+    TOPIC_DUTIES,
+    duties_for_topics,
+    parse_topic_choice,
+)
 from src.query_planner import build_query_plan
 
 EN_VALID = (
@@ -75,7 +88,13 @@ def offline_agent() -> StartupLawAgent:
     return StartupLawAgent(Settings(provider="offline", answer_cache_ttl_seconds=0))
 
 
-def _gemini_generate(monkeypatch, replies: list, *, lang: str = "en"):
+def _gemini_generate(
+    monkeypatch,
+    replies: list,
+    *,
+    lang: str = "en",
+    question: str = "Can I store my customers' phone numbers on AWS?",
+):
     """Call generate_answer directly with a stubbed Gemini client and a delta collector."""
     calls: list[dict] = []
 
@@ -96,9 +115,9 @@ def _gemini_generate(monkeypatch, replies: list, *, lang: str = "en"):
     settings = Settings(
         provider="gemini", gemini_api_key="dummy-key", answer_cache_ttl_seconds=0
     )
-    question = "Can I store my customers' phone numbers on AWS?"
     plan = build_query_plan(question, lang)
     deltas: list[str] = []
+    selection_out: dict = {}
     answer, mode, reason = generate_answer(
         settings,
         "system prompt",
@@ -110,8 +129,191 @@ def _gemini_generate(monkeypatch, replies: list, *, lang: str = "en"):
         lang,
         [],
         on_delta=deltas.append,
+        selection_out=selection_out,
     )
-    return answer, mode, reason, deltas, calls
+    return answer, mode, reason, deltas, calls, selection_out
+
+
+def _gemini_agent(monkeypatch, topic_replies: list):
+    """Build a Gemini-mode agent whose provider only returns the given topic JSON replies."""
+    import src.agent as agent_mod
+
+    captured_calls: list[dict] = []
+    pending = list(topic_replies)
+
+    def _fake(settings_arg, system_prompt, messages, on_delta=None):
+        captured_calls.append(
+            {
+                "system_prompt": system_prompt,
+                "messages": copy.deepcopy(messages),
+                "on_delta": on_delta,
+            }
+        )
+        if system_prompt == llm_client._EVASION_CLASSIFIER_PROMPT:
+            return '{"evasion": false}'
+        assert system_prompt == llm_client._TOPIC_SELECTOR_SYSTEM_PROMPT
+        reply = pending.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(llm_client, "_call_gemini_resilient", _fake)
+    # The agent imports classify_evasion_intent directly; force the safe verdict so the
+    # stub above is used for the real topic-selector path.
+    monkeypatch.setattr(agent_mod, "classify_evasion_intent", lambda settings, question: False)
+    agent = StartupLawAgent(
+        Settings(provider="gemini", gemini_api_key="dummy-key", answer_cache_ttl_seconds=0)
+    )
+    return agent, captured_calls, pending
+
+
+def _assert_meaning(answer: str, groups: list[tuple[str, ...]], label: str) -> None:
+    norm = content_norm(answer)
+    missing = [
+        group for group in groups if not any(content_norm(option) in norm for option in group)
+    ]
+    assert not missing, f"{label}: missing meaning groups {missing}\n{answer}"
+
+
+def _assert_forbidden(answer: str, forbidden: tuple[str, ...], label: str) -> None:
+    norm = content_norm(answer)
+    for phrase in forbidden:
+        assert content_norm(phrase) not in norm, (
+            f"{label}: forbidden content {phrase!r} present\n{answer}"
+        )
+
+
+def _assert_valid_four_line(answer: str, lang: str, label: str) -> None:
+    assert len(answer_lines(answer)) == 4, f"{label}: {answer}"
+    assert check_four_line_format(answer, lang, min_line_length=30) == (True, ""), label
+    assert check_language_purity(answer, lang) == (True, ""), label
+    assert check_no_ellipsis(answer) == (True, ""), label
+    assert validate_gemini_answer(answer, lang) == (True, ""), label
+
+
+# The five required beta questions and their semantic/forbidden checks. Tests assert
+# meaning groups (paraphrases accepted) and article numbers, never exact wording.
+FIVE_QUESTIONS = (
+    {
+        "id": "firebase",
+        "lang": "en",
+        "question": "Can I use Firebase for my app's users?",
+        "topic": "data_transfer",
+        "required": [
+            ("it depends",),
+            ("foreign transfer", "transfer abroad", "cross-border transfer", "transfer"),
+            ("anpdp",),
+            ("authorization", "authorisation", "authorizes", "authorises"),
+            ("44",),
+            ("45",),
+            ("18-07",),
+        ],
+        "forbidden": (
+            "specify your activity",
+            "précisez votre activité",
+            "précisez votre activite",
+            "حدد نشاطك",
+            "وضح نشاطك",
+            "18-05",
+            ".com.dz",
+            "com.dz",
+            "CNRC",
+            "local hosting",
+            "hosted in Algeria",
+        ),
+    },
+    {
+        "id": "deletion",
+        "lang": "en",
+        "question": "A customer asked me to delete his account, what do I do?",
+        "topic": "data_deletion",
+        "required": [
+            ("art. 35", "art 35", "article 35"),
+            ("free", "free of charge", "gratuit"),
+            ("erase", "erasure", "delete", "efface"),
+            ("10 days",),
+            ("does not comply", "not comply", "non conforme"),
+            ("art. 36", "art 36", "article 36"),
+            ("object", "opposition"),
+            ("legitimate reasons",),
+            ("art. 7", "art 7", "article 7"),
+            ("consent",),
+            ("withdraw", "withdrawn", "retirer"),
+        ],
+        "forbidden": (
+            "every deletion request must be granted",
+            "Art. 56",
+            "Art. 67",
+            "declaration",
+            "transfer abroad",
+        ),
+    },
+    {
+        "id": "call-recording",
+        "lang": "en",
+        "question": "Can I record phone calls with clients?",
+        "topic": "data_call_recording",
+        "required": [
+            ("consent",),
+            ("art. 7", "art 7", "article 7"),
+            ("inform",),
+            ("first", "before", "prior", "in advance"),
+            ("art. 32", "art 32", "article 32"),
+            ("other rules", "not covered"),
+            ("legal advice", "lawyer", "lawyer", "avocat"),
+        ],
+        "forbidden": (
+            "Art. 67",
+            "Art. 44",
+            "Art. 45",
+            "Law 18-05",
+        ),
+    },
+    {
+        "id": "google-analytics-ar",
+        "lang": "ar",
+        "question": "هل يمكنني استعمال Google Analytics في موقعي؟",
+        "topic": "data_transfer",
+        "required": [
+            ("يتوقف", "يعتمد"),
+            ("النقل إلى الخارج", "نقل المعطيات إلى الخارج", "نقل إلى الخارج"),
+            ("anpdp",),
+            ("ترخيص", "ترخّص", "رخصة"),
+            ("44",),
+            ("45",),
+            ("18-07",),
+        ],
+        "forbidden": (
+            "18-05",
+            ".com.dz",
+            "com.dz",
+            "CNRC",
+        ),
+    },
+    {
+        "id": "crypto",
+        "lang": "en",
+        "question": "Can I open a crypto exchange startup?",
+        "topic": "crypto",
+        "required": [
+            ("25-10",),
+            ("05-01",),
+            ("6 bis",),
+            ("31 bis",),
+            ("ban", "prohibit", "forbid", "cannot"),
+            ("virtual asset", "crypto"),
+            ("exchange platform", "crypto exchange"),
+            ("2 months",),
+            ("1 year",),
+            ("200,000",),
+            ("1,000,000",),
+        ],
+        "forbidden": (
+            "I don't have enough information",
+            "specify your activity",
+        ),
+    },
+)
 
 
 # ---------------------------------------------------------------------------
@@ -204,81 +406,76 @@ def test_prepare_gemini_answer_strips_backticks_and_keeps_missing_lines() -> Non
     assert validate_gemini_answer(prepared_incomplete, "en") == (False, "incomplete_answer")
 
 
-def test_gemini_valid_first_reply_emits_one_clean_delta(monkeypatch) -> None:
-    raw_with_backticks = (
-        EN_VALID.replace("From your question:", "`From your question:`")
-        .replace("ANPDP", "`ANPDP`")
+def test_gemini_valid_topic_choice_emits_one_clean_code_built_answer(monkeypatch) -> None:
+    answer, mode, reason, deltas, calls, selection = _gemini_generate(
+        monkeypatch, ['{"topics": ["data_transfer"]}']
     )
-    answer, mode, reason, deltas, calls = _gemini_generate(monkeypatch, [raw_with_backticks])
 
     assert mode == "gemini" and reason == ""
     assert len(calls) == 1
-    assert calls[0]["on_delta"] is None, "streaming must be buffered until validation"
-    assert "`" not in answer and "ANPDP" in answer
+    assert calls[0]["on_delta"] is None, "streaming must be buffered until the answer is built"
+    assert calls[0]["system_prompt"] == llm_client._TOPIC_SELECTOR_SYSTEM_PROMPT
+    assert "unknown" in calls[0]["system_prompt"]
+    assert "generic" not in calls[0]["system_prompt"]
+    assert selection["topics"] == ["data_transfer"]
+    assert "ANPDP" in answer and "44" in answer and "45" in answer
     assert validate_gemini_answer(answer, "en") == (True, "")
     assert deltas == [answer]
 
 
-def test_gemini_incomplete_first_reply_retries_once_with_corrective_prompt(monkeypatch) -> None:
-    answer, mode, reason, deltas, calls = _gemini_generate(
-        monkeypatch, [INCOMPLETE_EN, EN_VALID]
+def test_gemini_invalid_topic_reply_retries_once_with_json_prompt(monkeypatch) -> None:
+    bad_reply = "I think this is about data transfer."
+    answer, mode, reason, deltas, calls, selection = _gemini_generate(
+        monkeypatch, [bad_reply, '{"topics": ["data_transfer"]}']
     )
 
     assert mode == "gemini" and reason == ""
     assert len(calls) == 2
     assert calls[0]["on_delta"] is None and calls[1]["on_delta"] is None
+    assert calls[1]["system_prompt"] == llm_client._TOPIC_SELECTOR_SYSTEM_PROMPT
     retry_messages = calls[1]["messages"]
     assert retry_messages[0]["role"] == "user"
-    assert retry_messages[1] == {"role": "assistant", "content": INCOMPLETE_EN}
+    assert retry_messages[1] == {"role": "assistant", "content": bad_reply}
     assert retry_messages[2]["role"] == "user"
-    correction = retry_messages[2]["content"]
-    assert "failed validation" in correction
-    assert "incomplete / malformed answer" in correction
-    assert "**From your question:**" in correction
-    assert "**What you must do:**" in correction
-    assert "exactly these four labelled lines" in correction
-    assert deltas == [answer] == [EN_VALID]
+    retry_prompt = retry_messages[2]["content"]
+    assert "failed validation" in retry_prompt
+    assert "JSON" in retry_prompt
+    assert "unknown" in retry_prompt
+    assert selection["topics"] == ["data_transfer"]
+    assert "ANPDP" in answer
+    assert deltas == [answer]
 
 
-def test_gemini_wrong_language_retry_uses_wrong_language_reason(monkeypatch) -> None:
-    answer, mode, reason, deltas, calls = _gemini_generate(
-        monkeypatch, [FR_VALID_WRONG_LANG, EN_VALID]
+def test_gemini_second_topic_choice_accepts_alias_and_fenced_json(monkeypatch) -> None:
+    answer, mode, reason, deltas, calls, selection = _gemini_generate(
+        monkeypatch,
+        ["not json", '```json\n{"topics": ["transfer"]}\n```'],
     )
 
     assert mode == "gemini" and reason == ""
     assert len(calls) == 2
-    correction = calls[1]["messages"][2]["content"]
-    assert "wrong language" in correction
-    assert "ONLY in English" in correction
-    assert calls[1]["messages"][1] == {
-        "role": "assistant",
-        "content": FR_VALID_WRONG_LANG,
-    }
-    assert deltas == [answer] == [EN_VALID]
+    assert selection["topics"] == ["data_transfer"]
+    assert "ANPDP" in answer and "44" in answer
+    assert deltas == [answer]
 
 
-def test_gemini_fallback_after_two_invalid_or_truncated_replies(monkeypatch) -> None:
-    answer, mode, reason, deltas, calls = _gemini_generate(
-        monkeypatch, [FR_VALID_WRONG_LANG, FR_VALID_WRONG_LANG]
+def test_gemini_fallback_after_two_invalid_topic_replies(monkeypatch) -> None:
+    answer, mode, reason, deltas, calls, selection = _gemini_generate(
+        monkeypatch, ["not json at all", "still not a topic choice"]
     )
-    assert mode == "offline" and reason == "wrong_language"
+    assert mode == "offline" and reason == "invalid_topic_choice"
     assert len(calls) == 2
     assert "ANPDP" in answer and "`" not in answer
     assert deltas == [answer], "offline fallback must be emitted exactly once"
+    assert selection["topics"] == ["data_transfer"]
 
-    answer, mode, reason, deltas, calls = _gemini_generate(
-        monkeypatch, [INCOMPLETE_EN, TRUNCATED_EN]
-    )
-    assert mode == "offline" and reason == "incomplete_answer"
-    assert len(calls) == 2
-    assert deltas == [answer]
-    # The fallback answer is the complete 4-line offline answer, not the truncated reply.
+    # The fallback answer is the complete 4-line offline answer built from duties.
     assert len(answer_lines(answer)) == 4
     assert "..." not in answer
 
 
 def test_gemini_provider_exception_falls_back_and_emits_once(monkeypatch) -> None:
-    answer, mode, reason, deltas, calls = _gemini_generate(
+    answer, mode, reason, deltas, calls, selection = _gemini_generate(
         monkeypatch, [RuntimeError("503 UNAVAILABLE")]
     )
 
@@ -286,6 +483,7 @@ def test_gemini_provider_exception_falls_back_and_emits_once(monkeypatch) -> Non
     assert len(calls) == 1
     assert calls[0]["on_delta"] is None
     assert answer and "ANPDP" in answer
+    assert selection["topics"] == ["data_transfer"]
     assert deltas == [answer]
 
 
@@ -803,3 +1001,245 @@ def test_system_prompt_contains_new_legal_rules_without_invented_article() -> No
         assert needle in prompt, needle
     assert "Finance Law 2026 Art. 100" not in prompt
     assert "Finance Law 2026 (Art. 100)" not in prompt
+
+
+# ---------------------------------------------------------------------------
+# Fixed topic routing, the five required beta questions, and unknown topics
+# ---------------------------------------------------------------------------
+
+
+def test_fixed_topic_routing_list_and_parser_include_unknown_never_generic() -> None:
+    assert "unknown" in ROUTING_TOPICS
+    assert "generic" not in ROUTING_TOPICS
+    assert set(ROUTING_TOPICS) == set(TOPIC_DESCRIPTIONS)
+    for topic in ROUTING_TOPICS:
+        assert topic in TOPIC_DUTIES, topic
+
+    assert parse_topic_choice('{"topics": ["data_transfer"]}') == ["data_transfer"]
+    assert parse_topic_choice('{"topics": ["data_transfer", "unknown"]}') == ["unknown"]
+    assert parse_topic_choice('{"topic": "unknown"}') == ["unknown"]
+    assert parse_topic_choice('{"topics": ["generic"]}') == ["unknown"]
+    assert parse_topic_choice(
+        '```json\n{"topics": ["deletion", "call_recording"]}\n```'
+    ) == ["data_deletion", "data_call_recording"]
+    assert parse_topic_choice('["crypto", "data_transfer"]') == ["crypto", "data_transfer"]
+    assert parse_topic_choice('{"topics": ["not_a_topic"]}') is None
+    assert parse_topic_choice("not json") is None
+    assert parse_topic_choice("") is None
+
+    assert [d.topic for d in duties_for_topics(["data_transfer"])] == ["data_transfer"]
+    assert [d.topic for d in duties_for_topics(["data_transfer", "unknown"])] == ["unknown"]
+    assert [d.topic for d in duties_for_topics(None)] == ["unknown"]
+    assert [d.topic for d in duties_for_topics(["generic"])] == ["unknown"]
+
+
+def test_five_required_questions_offline_meaning_and_forbidden_content(
+    offline_agent: StartupLawAgent,
+) -> None:
+    for item in FIVE_QUESTIONS:
+        label = item["id"]
+        res = offline_agent.ask(item["question"], history=[])
+
+        assert res.language == item["lang"], label
+        assert res.mode == "offline" and res.refused is False, label
+        _assert_valid_four_line(res.answer, res.language, label)
+        _assert_meaning(res.answer, item["required"], label)
+        _assert_forbidden(res.answer, item["forbidden"], label)
+
+        if item["id"] == "call-recording":
+            first_line = answer_lines(res.answer)[0]
+            assert not re.match(
+                r"^\*\*From your question:\*\*\s*yes\b", first_line, re.IGNORECASE
+            ), res.answer
+            assert not re.search(r"\byes\b", content_norm(res.answer)), res.answer
+        if item["id"] == "crypto":
+            first_line = answer_lines(res.answer)[0]
+            assert re.match(
+                r"^\*\*From your question:\*\*\s*no\b", first_line, re.IGNORECASE
+            ), res.answer
+            assert any("25-10" in citation for citation in res.citations)
+            assert any("joradp" in portal for portal in res.portals)
+        if item["id"] in ("firebase", "google-analytics-ar"):
+            assert any("18-07" in citation for citation in res.citations), label
+
+
+UNKNOWN_TOPIC_CASES = (
+    (
+        "en",
+        "Can I open a bakery?",
+        "I don't have enough information to answer this.",
+        ("Startup", "SAS", "e-commerce", "personal-data", "crypto"),
+    ),
+    (
+        "fr",
+        "Puis-je ouvrir une boulangerie ?",
+        "Je n'ai pas assez d'informations pour répondre à cette question.",
+        ("Startup", "SAS", "commerce électronique", "données", "crypto"),
+    ),
+    (
+        "ar",
+        "هل يمكنني فتح مخبزة؟",
+        "ليست لدي معلومات كافية للإجابة عن هذا السؤال.",
+        ("Startup", "SAS", "التجارة الإلكترونية", "المعطيات", "المشفرة"),
+    ),
+    (
+        "ary-dz",
+        "واش نقدر نفتح مخبزة؟",
+        "ما عنديش معلومات كافية باش نجاوب على هاد السؤال.",
+        ("Startup", "SAS", "التجارة الإلكترونية", "المعطيات", "المشفرة"),
+    ),
+)
+
+UNKNOWN_FORBIDDEN = (
+    "specify your activity",
+    "précisez votre activité",
+    "حدد نشاطك",
+    "وضح نشاطك",
+    "base de données",
+    "قاعدة بيانات",
+)
+
+
+def _assert_unknown_answer(
+    res,
+    *,
+    lang: str,
+    sentence: str,
+    covered_topics: tuple[str, ...],
+    label: str,
+) -> None:
+    assert res.language == lang, label
+    assert res.refused is False, label
+    _assert_valid_four_line(res.answer, lang, label)
+    assert content_norm(sentence) in content_norm(res.answer), f"{label}: {res.answer}"
+    norm = content_norm(res.answer)
+    for topic in covered_topics:
+        assert content_norm(topic) in norm, f"{label}: covered topic {topic!r} missing"
+    _assert_forbidden(res.answer, UNKNOWN_FORBIDDEN, label)
+    # No plain "yes", article citation, penalty amount or law number may leak in.
+    assert not re.search(r"\byes\b|\boui\b|نعم", norm), f"{label}: {res.answer}"
+    assert not re.search(r"\b(?:art\.?|article)\s*\d|الماده\s*\d", norm), f"{label}: {res.answer}"
+    assert not re.search(r"\bdzd\b|\bfine\b|\bamende\b|غرامه|عقوبه", norm), label
+    for law_code in ("18-07", "25-11", "25-10", "18-05", "20-254"):
+        assert law_code not in res.answer, f"{label}: leaked {law_code}"
+    assert res.citations == (), label
+    assert res.portals == (), label
+    assert res.matched_articles == (), label
+    assert res.article_evidence == (), label
+
+
+def test_unknown_topic_offline_is_localized_with_covered_topics_and_no_citations(
+    offline_agent: StartupLawAgent,
+) -> None:
+    for lang, question, sentence, covered_topics in UNKNOWN_TOPIC_CASES:
+        res = offline_agent.ask(question, history=[])
+        assert res.mode == "offline", lang
+        _assert_unknown_answer(
+            res, lang=lang, sentence=sentence, covered_topics=covered_topics, label=lang
+        )
+
+
+def test_five_required_questions_with_mocked_gemini_topic_choice(monkeypatch) -> None:
+    for item in FIVE_QUESTIONS:
+        label = item["id"]
+        reply = json.dumps({"topics": [item["topic"]]})
+        agent, calls, pending = _gemini_agent(monkeypatch, [reply])
+        res = agent.ask(item["question"], history=[])
+
+        assert res.mode == "gemini" and res.fallback_reason == "", label
+        assert res.refused is False, label
+        assert pending == [], f"{label}: topic selector was called more than once"
+        assert calls and all(
+            call["system_prompt"] == llm_client._TOPIC_SELECTOR_SYSTEM_PROMPT
+            for call in calls
+        ), label
+        _assert_valid_four_line(res.answer, res.language, label)
+        _assert_meaning(res.answer, item["required"], label)
+        _assert_forbidden(res.answer, item["forbidden"], label)
+
+        if item["id"] == "call-recording":
+            first_line = answer_lines(res.answer)[0]
+            assert not re.match(
+                r"^\*\*From your question:\*\*\s*yes\b", first_line, re.IGNORECASE
+            ), res.answer
+        if item["id"] == "crypto":
+            first_line = answer_lines(res.answer)[0]
+            assert re.match(
+                r"^\*\*From your question:\*\*\s*no\b", first_line, re.IGNORECASE
+            ), res.answer
+            assert any("25-10" in citation for citation in res.citations)
+        if item["id"] in ("firebase", "google-analytics-ar"):
+            assert any("18-07" in citation for citation in res.citations), label
+        # The answer is built in code from the selected topic duty records.
+        expected = llm_client._answer_from_duties(
+            item["lang"], duties_for_topics([item["topic"]])
+        )
+        assert res.answer == expected, label
+
+
+def test_gemini_unknown_topic_dominates_and_returns_no_citations(monkeypatch) -> None:
+    cases = (
+        (
+            "en",
+            "Can I use Firebase for my app's users?",
+            '{"topics": ["data_transfer", "unknown"]}',
+            "I don't have enough information to answer this.",
+            ("Startup", "SAS", "e-commerce", "personal-data", "crypto"),
+            True,
+        ),
+        (
+            "fr",
+            "Puis-je ouvrir une boulangerie ?",
+            '{"topics": ["unknown"]}',
+            "Je n'ai pas assez d'informations pour répondre à cette question.",
+            ("Startup", "SAS", "commerce électronique", "données", "crypto"),
+            False,
+        ),
+        (
+            "ar",
+            "هل يمكنني فتح مخبزة؟",
+            '{"topics": ["unknown"]}',
+            "ليست لدي معلومات كافية للإجابة عن هذا السؤال.",
+            ("Startup", "SAS", "التجارة الإلكترونية", "المعطيات", "المشفرة"),
+            False,
+        ),
+    )
+    for lang, question, reply, sentence, covered_topics, is_matched_question in cases:
+        agent, calls, pending = _gemini_agent(monkeypatch, [reply])
+        res = agent.ask(question, history=[])
+
+        assert res.mode == "gemini" and res.fallback_reason == "", lang
+        assert pending == [], lang
+        assert calls and all(
+            call["system_prompt"] == llm_client._TOPIC_SELECTOR_SYSTEM_PROMPT
+            for call in calls
+        ), lang
+        _assert_unknown_answer(
+            res, lang=lang, sentence=sentence, covered_topics=covered_topics, label=lang
+        )
+        if is_matched_question:
+            norm = content_norm(res.answer)
+            assert "firebase" not in norm and "anpdp" not in norm
+            assert "44" not in res.answer and "45" not in res.answer
+
+
+def test_gemini_invalid_topic_choice_retry_and_agent_fallback(monkeypatch) -> None:
+    # First reply invalid, retry valid: live topic route succeeds after one retry.
+    agent, calls, pending = _gemini_agent(
+        monkeypatch, ["not json", '{"topics": ["data_transfer"]}']
+    )
+    res = agent.ask("Can I use Firebase for my app's users?", history=[])
+    assert res.mode == "gemini" and res.fallback_reason == ""
+    assert len(calls) == 2 and pending == []
+    assert calls[1]["messages"][-1]["role"] == "user"
+    assert "JSON" in calls[1]["messages"][-1]["content"]
+    assert "44" in res.answer and "45" in res.answer and "ANPDP" in res.answer
+
+    # Both replies invalid: deterministic offline fallback with an explicit reason.
+    agent2, calls2, pending2 = _gemini_agent(monkeypatch, ["not json", "still not json"])
+    res2 = agent2.ask("Can I open a crypto exchange startup?", history=[])
+    assert res2.mode == "offline" and res2.fallback_reason == "invalid_topic_choice"
+    assert len(calls2) == 2 and pending2 == []
+    assert "25-10" in res2.answer and "6 bis" in res2.answer and "31 bis" in res2.answer
+    assert any("25-10" in citation for citation in res2.citations)
+    assert validate_gemini_answer(res2.answer, "en") == (True, "")

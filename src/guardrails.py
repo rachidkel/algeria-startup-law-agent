@@ -266,7 +266,11 @@ BROAD_START_RE = re.compile(
 def detect_language(text: str) -> str:
     """Detect user language: 'ar', 'ary-dz', 'fr', or 'en'."""
     lowered = text.lower()
-    words = set(re.findall(r"[\w\-']+", lowered))
+    raw_words = re.findall(r"[\w\-']+", lowered)
+    words = set(raw_words)
+    # Count hyphenated/apostrophised parts too ("puis-je" -> "puis", "je").
+    for raw_word in raw_words:
+        words.update(part for part in re.split(r"[-']+", raw_word) if part)
     has_arabic = bool(ARABIC_CHAR_RE.search(text))
 
     if has_arabic:

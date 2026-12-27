@@ -260,7 +260,7 @@ class StartupLawAgent:
                 if pair not in wanted:
                     wanted.append(pair)
         if not wanted:
-            if duties and all(d.topic == "generic" for d in duties):
+            if duties and all(d.topic in ("generic", "unknown") for d in duties):
                 return []
             return None
         by_key = {(a.law_code, a.article): a for a in self.article_store.all_articles()}
@@ -351,6 +351,7 @@ class StartupLawAgent:
         if topic_articles is not None:
             matched_articles = topic_articles
 
+        selection_out: dict = {}
         answer, mode, fallback_reason = generate_answer(
             settings=self.settings,
             system_prompt=self.system_prompt,
@@ -362,12 +363,27 @@ class StartupLawAgent:
             lang=lang,
             intake_questions=intake_qs,
             on_delta=on_delta,
+            selection_out=selection_out,
         )
+        if selection_out.get("duties"):
+            duties = list(selection_out["duties"])
+            selected_articles = self._articles_for_duties(duties)
+            if selected_articles is not None:
+                matched_articles = selected_articles
+
+        is_unknown = bool(duties) and all(d.topic == "unknown" for d in duties)
 
         matched_keys = {(a.law_code, a.article) for a in matched_articles}
-        verification_articles = matched_articles + [
-            a for a in self._duty_evidence_articles(duties) if (a.law_code, a.article) not in matched_keys
-        ]
+        verification_articles = (
+            []
+            if is_unknown
+            else matched_articles
+            + [
+                a
+                for a in self._duty_evidence_articles(duties)
+                if (a.law_code, a.article) not in matched_keys
+            ]
+        )
         report: VerificationReport = verify_citations(answer, results, verification_articles)
         unverified = tuple([*report.unverified_laws, *(f"Art. {a}" for a in report.unverified_articles)])
         if unverified and mode != "offline":
@@ -382,19 +398,23 @@ class StartupLawAgent:
         citations: list[str] = []
         portals: list[str] = []
         sections: list[str] = []
-        for art in matched_articles:
-            label = f"Law/Decree {art.law_code} (Art. {art.article})"
-            if label not in citations:
-                citations.append(label)
-            if mode != "offline" and art.portal and art.portal not in portals:
-                portals.append(art.portal)
-        for duty in duties:
-            for p in duty.portals:
-                if p not in portals:
-                    portals.append(p)
+        if not is_unknown:
+            for art in matched_articles:
+                label = f"Law/Decree {art.law_code} (Art. {art.article})"
+                if label not in citations:
+                    citations.append(label)
+                if mode != "offline" and art.portal and art.portal not in portals:
+                    portals.append(art.portal)
+            for duty in duties:
+                for p in duty.portals:
+                    if p not in portals:
+                        portals.append(p)
         for res in results:
             c: LegalChunk = res.chunk
             sections.append(f"{c.title} :: {c.section}")
+            if is_unknown:
+                # An unknown/out-of-scope answer must not leak retrieved citations.
+                continue
             if mode == "offline" and not c.doc_id.startswith("custom_"):
                 # Offline citations/portals follow the selected topic only, not every
                 # loosely retrieved chunk (avoids unrelated laws in short answers).

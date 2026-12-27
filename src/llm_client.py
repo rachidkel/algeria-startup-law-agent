@@ -18,7 +18,15 @@ from .answer_quality import (
 from .article_store import LegalArticle
 from .config import Settings
 from .kb_loader import LegalChunk
-from .obligations import Duty, TOPIC_DUTIES, select_duties
+from .obligations import (
+    Duty,
+    ROUTING_TOPICS,
+    TOPIC_DESCRIPTIONS,
+    TOPIC_DUTIES,
+    duties_for_topics,
+    parse_topic_choice,
+    select_duties,
+)
 from .query_planner import QueryPlan, is_breach_query
 from .retriever import RetrievalResult, tokenize
 from .verifier import _split_sentences
@@ -988,6 +996,43 @@ def _custom_chunk_answer(
     )
 
 
+def _answer_from_duties(lang: str, duties: list[Duty] | None) -> str:
+    """Build the strict four-line answer in code from selected topic duties.
+
+    This is the single answer builder for offline routing and for live Gemini topic
+    selection: the model only chooses topic ids, while obligations, consequences and
+    sources always come from the curated article-backed duty records.
+    """
+    ans_hdr, ref_hdr = _TEMPLATE_HEADERS[lang]
+    must_hdr, if_hdr = _DUTY_HEADERS[lang]
+    is_ar = lang in ("ar", "ary-dz")
+    if not duties:
+        duties = [TOPIC_DUTIES["unknown"]]
+    if len(duties) == 1 and duties[0].topic == "breach":
+        return _synthesize_breach_offline(lang)
+
+    directs = [d.direct_text(lang) for d in duties]
+    musts = [d.text(lang)[0] for d in duties]
+    if_nots = [d.text(lang)[1] for d in duties]
+    refs = [d.refs_text(lang) for d in duties]
+
+    direct_text = _join_directs(directs, is_ar) or TOPIC_DUTIES["unknown"].direct_text(lang)
+    must_text = _join_unique(musts, " ") or TOPIC_DUTIES["unknown"].text(lang)[0]
+    if_text = _join_unique(if_nots, " ") or TOPIC_DUTIES["unknown"].text(lang)[1]
+    refs_text = _join_unique(refs, " | ") or TOPIC_DUTIES["unknown"].refs_text(lang)
+
+    return strip_backticks(
+        "\n".join(
+            [
+                f"**{ans_hdr}** {direct_text}",
+                f"**{must_hdr}** {must_text}",
+                f"**{if_hdr}** {if_text}",
+                f"**{ref_hdr}** {refs_text}",
+            ]
+        )
+    )
+
+
 def _synthesize_offline(
     lang: str,
     plan: QueryPlan,
@@ -996,8 +1041,6 @@ def _synthesize_offline(
     intake_questions: list[str],
 ) -> str:
     """Strict four-line grounded answer built from topic duties (never raw article paste)."""
-    ans_hdr, ref_hdr = _TEMPLATE_HEADERS[lang]
-    must_hdr, if_hdr = _DUTY_HEADERS[lang]
     is_ar = lang in ("ar", "ary-dz")
 
     if is_breach_query(plan.original_query):
@@ -1005,7 +1048,7 @@ def _synthesize_offline(
 
     duties = select_duties(plan, matched_articles, limit=5)
     if not duties:
-        duties = [TOPIC_DUTIES["generic"]]
+        duties = [TOPIC_DUTIES["unknown"]]
 
     ordered = _prefer_lang_order(results, lang)
     if is_ar:
@@ -1021,26 +1064,7 @@ def _synthesize_offline(
         if chunk.doc_id.startswith("custom_") and not source_name.startswith("portal_"):
             return _custom_chunk_answer(lang, plan, chunk, duties)
 
-    directs = [d.direct_text(lang) for d in duties]
-    musts = [d.text(lang)[0] for d in duties]
-    if_nots = [d.text(lang)[1] for d in duties]
-    refs = [d.refs_text(lang) for d in duties]
-
-    direct_text = _join_directs(directs, is_ar) or TOPIC_DUTIES["generic"].direct_text(lang)
-    must_text = _join_unique(musts, " ") or TOPIC_DUTIES["generic"].text(lang)[0]
-    if_text = _join_unique(if_nots, " ") or TOPIC_DUTIES["generic"].text(lang)[1]
-    refs_text = _join_unique(refs, " | ") or TOPIC_DUTIES["generic"].refs_text(lang)
-
-    return strip_backticks(
-        "\n".join(
-            [
-                f"**{ans_hdr}** {direct_text}",
-                f"**{must_hdr}** {must_text}",
-                f"**{if_hdr}** {if_text}",
-                f"**{ref_hdr}** {refs_text}",
-            ]
-        )
-    )
+    return _answer_from_duties(lang, duties)
 
 
 def _prepare_gemini_answer(raw: str, lang: str, duties: list[Duty] | None) -> str:
@@ -1076,6 +1100,74 @@ def _gemini_correction_prompt(lang: str, reason: str) -> str:
     )
 
 
+_TOPIC_SELECTOR_SYSTEM_PROMPT = (
+    "You are a strict topic router for an Algerian startup and data-protection legal "
+    "assistant. You NEVER draft legal answers, never give advice, and never write "
+    "obligations, penalties or sources. Choose one or more topic ids ONLY from the fixed "
+    "list below, or choose \"unknown\". Reply with ONLY a valid JSON object of the form "
+    '{"topics": ["<topic_id>"]} and nothing else (no markdown, no prose). Rules: use only '
+    "ids from the fixed list; if the question is unclear, unsure, ambiguous, or not "
+    "covered by any topic, return {\"topics\": [\"unknown\"]}; if any part requires "
+    "\"unknown\", return only [\"unknown\"]; never invent ids; select multiple topics "
+    "only when the question clearly covers several topics.\n\n"
+    "Fixed topic list:\n"
+    + "\n".join(f"- {topic}: {TOPIC_DESCRIPTIONS[topic]}" for topic in ROUTING_TOPICS)
+)
+
+_TOPIC_RETRY_PROMPT = (
+    "Your previous reply failed validation: it was not a valid JSON topic choice using "
+    "only the fixed list. Reply ONLY with a JSON object of the form "
+    '{"topics": ["<topic_id>"]} using one or more of: '
+    + ", ".join(ROUTING_TOPICS)
+    + '. If unsure or the question is not covered, reply {"topics": ["unknown"]}. '
+    "No prose and no markdown."
+)
+
+
+def _topic_selector_messages(user_query: str, lang: str) -> list[dict[str, str]]:
+    return [
+        {
+            "role": "user",
+            "content": (
+                f"User language: {lang}\n"
+                f"Question:\n{user_query}\n\n"
+                "Return only the JSON object with the selected topic id(s)."
+            ),
+        }
+    ]
+
+
+def _select_topics_with_gemini(
+    settings: Settings,
+    user_query: str,
+    lang: str,
+) -> list[str] | None:
+    """Ask Gemini for a strict JSON topic choice; retry once on an invalid reply."""
+    messages = _topic_selector_messages(user_query, lang)
+    raw = _call_gemini_resilient(settings, _TOPIC_SELECTOR_SYSTEM_PROMPT, messages)
+    topics = parse_topic_choice(raw)
+    if topics is not None:
+        return topics
+    retry_messages = [
+        *messages,
+        {"role": "assistant", "content": raw},
+        {"role": "user", "content": _TOPIC_RETRY_PROMPT},
+    ]
+    raw_retry = _call_gemini_resilient(settings, _TOPIC_SELECTOR_SYSTEM_PROMPT, retry_messages)
+    return parse_topic_choice(raw_retry)
+
+
+def _record_selection(
+    selection_out: dict | None,
+    topics: list[str],
+    duties: list[Duty],
+) -> None:
+    if selection_out is None:
+        return
+    selection_out["topics"] = list(topics)
+    selection_out["duties"] = list(duties)
+
+
 def generate_answer(
     settings: Settings,
     system_prompt: str,
@@ -1087,6 +1179,7 @@ def generate_answer(
     lang: str,
     intake_questions: list[str],
     on_delta: Callable[[str], None] | None = None,
+    selection_out: dict | None = None,
 ) -> tuple[str, str, str]:
     """Generate an answer using the active LLM provider or ultra-concise offline synthesizer.
 
@@ -1095,6 +1188,8 @@ def generate_answer(
     """
     provider = settings.active_provider()
     if provider == "offline":
+        offline_duties = select_duties(plan, matched_articles, limit=5)
+        _record_selection(selection_out, [d.topic for d in offline_duties], offline_duties)
         answer = _synthesize_offline(lang, plan, results, matched_articles, intake_questions)
         if on_delta is not None:
             on_delta(answer)
@@ -1184,31 +1279,23 @@ def generate_answer(
     )
 
     def _emit_offline(reason: str) -> tuple[str, str, str]:
+        _record_selection(selection_out, [d.topic for d in duties], duties)
         if on_delta is not None:
             on_delta(offline_answer)
         return offline_answer, "offline", reason
 
     if provider == "gemini":
         try:
-            raw = _call_gemini_resilient(settings, system_prompt, messages)
-            answer = _prepare_gemini_answer(raw, lang, duties)
-            ok, reason = validate_gemini_answer(answer, lang)
-            if not ok:
-                corrective_messages = [
-                    *messages,
-                    {"role": "assistant", "content": raw},
-                    {
-                        "role": "user",
-                        "content": _gemini_correction_prompt(lang, reason),
-                    },
-                ]
-                raw_retry = _call_gemini_resilient(settings, system_prompt, corrective_messages)
-                retry_answer = _prepare_gemini_answer(raw_retry, lang, duties)
-                ok, reason = validate_gemini_answer(retry_answer, lang)
-                answer = retry_answer
-            if not ok:
-                return _emit_offline(reason or "incomplete_answer")
-            answer = strip_backticks(answer)
+            # Gemini only selects topic ids; the legal answer is built in code from
+            # the curated duty/article records for those topics (never model-drafted).
+            topics = _select_topics_with_gemini(settings, user_query, lang)
+            if topics is None:
+                return _emit_offline("invalid_topic_choice")
+            selected_duties = duties_for_topics(topics, limit=5)
+            _record_selection(
+                selection_out, [d.topic for d in selected_duties], selected_duties
+            )
+            answer = _answer_from_duties(lang, selected_duties)
             if on_delta is not None:
                 on_delta(answer)
             return answer, "gemini", ""

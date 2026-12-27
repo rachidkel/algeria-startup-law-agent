@@ -42,6 +42,7 @@ ALLOWED_LATIN_TOKENS = {
     "anae.dz", "com.dz", "auto-entrepreneur", "scale-up", "scaleup", "r&d",
     "label", "e-commerce", "https", "http", "www",
     "tva", "g50", "api", "sms", "firebase", "supabase", "vercel", "netlify",
+    "google", "analytics",
     "heroku", "digitalocean", "cloudflare", "openai", "anthropic",
     "anpdp.dz", "mfdgi.gov.dz", "casnos.dz", "cnas.dz", "sidjilcom.cnrc.dz", "aapi.dz",
 }

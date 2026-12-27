@@ -405,5 +405,27 @@
     "body_ar": "يُعفى المقاول الذاتي من القيد في السجل التجاري ويسجل رقمياً عبر منصة الوكالة الوطنية للمقاول الذاتي (anae.dz)، بسقف رقم أعمال 5,000,000 دج سنوياً وضريبة IFU مبسطة بنسبة 0.5% مع التغطية الاجتماعية لدى CASNOS.",
     "body_en": "Exempts solo freelancers/digital workers from CNRC commercial registration via anae.dz, with a 5,000,000 DZD annual turnover cap, 0.5% IFU flat tax, VAT exemption under threshold, and CASNOS coverage.",
     "portal": "https://anae.dz/"
+  },
+  {
+    "law_code": "25-10",
+    "law_name": "Law No. 25-10 (24 July 2025) amending and supplementing Law 05-01 on money and credit (virtual assets)",
+    "law_name_ar": "القانون رقم 25-10 المؤرخ في 24 يوليو 2025 المعدّل والمتمّم للقانون 05-01 المتعلق بالنقد والقرض (الأصول الافتراضية)",
+    "article": "6 bis",
+    "title_en": "Prohibition of Virtual Assets and Crypto Mining (Art. 6 bis inserted into Law 05-01)",
+    "title_ar": "المادة 6 مكرر: حظر الأصول الافتراضية وتعدين العملات المشفرة",
+    "body_ar": "أدرج القانون 25-10 المادة 6 مكرر في القانون 05-01 المتعلق بالنقد والقرض، وتحظر هذه المادة إصدار الأصول الافتراضية أو شراءها أو بيعها أو استعمالها أو حيازتها أو تداولها أو الترويج لها بأي شكل من الأشكال، وكذلك إنشاء منصات تداول الأصول الافتراضية أو تشغيلها أو استغلالها، بصفتها أموالاً أو عوائد أو أصولاً أو قيماً أو ما يعادلها، لغرض الدفع أو كعملة معترف بها أو كأداة استثمار. ويشمل الحظر أيضاً أنشطة تعدين العملات المشفرة. (المادة 6 مكرر من القانون 05-01، المدرجة بالمادة 5 من القانون 25-10؛ الجريدة الرسمية العدد 48 لسنة 2025.)",
+    "body_en": "Law 25-10 inserts Art. 6 bis into Law 05-01 on money and credit. It prohibits issuing, buying, selling, using, holding, trading or promoting virtual assets in any form, and creating, operating or exploiting virtual-asset trading platforms, where they are treated as property, returns, assets, values or equivalent consideration for payment, as a recognised currency or as an investment tool. The ban also covers cryptocurrency mining activities. (Art. 6 bis of Law 05-01, inserted by Art. 5 of Law 25-10; Official Journal No. 48 of 2025.)",
+    "portal": "https://www.joradp.dz/"
+  },
+  {
+    "law_code": "25-10",
+    "law_name": "Law No. 25-10 (24 July 2025) amending and supplementing Law 05-01 on money and credit (virtual assets)",
+    "law_name_ar": "القانون رقم 25-10 المؤرخ في 24 يوليو 2025 المعدّل والمتمّم للقانون 05-01 المتعلق بالنقد والقرض (الأصول الافتراضية)",
+    "article": "31 bis",
+    "title_en": "Penalty for Breach of Art. 6 bis (2 months–1 year and/or 200,000–1,000,000 DZD; inserted into Law 05-01)",
+    "title_ar": "المادة 31 مكرر: عقوبة خرق المادة 6 مكرر (شهران إلى سنة و/أو غرامة 200,000 إلى 1,000,000 دج)",
+    "body_ar": "أدرج القانون 25-10 المادة 31 مكرر في القانون 05-01 المتعلق بالنقد والقرض. ودون الإخلال بالعقوبات الأشد، يعاقب على خرق أحكام المادة 6 مكرر بالحبس من شهرين (2) إلى سنة (1) وغرامة من 200,000 إلى 1,000,000 دج أو بإحدى هاتين العقوبتين فقط. (المادة 31 مكرر من القانون 05-01، المدرجة بالمادة 13 من القانون 25-10؛ الجريدة الرسمية العدد 48 لسنة 2025.)",
+    "body_en": "Law 25-10 inserts Art. 31 bis into Law 05-01 on money and credit. Without prejudice to stricter penalties, breaches of Art. 6 bis are punished by imprisonment of two (2) months to one (1) year and a fine of 200,000 to 1,000,000 DZD, or one of those two penalties only. (Art. 31 bis of Law 05-01, inserted by Art. 13 of Law 25-10; Official Journal No. 48 of 2025.)",
+    "portal": "https://www.joradp.dz/"
   }
 ]

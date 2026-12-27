@@ -9,6 +9,7 @@ electronic communications networks open to the public.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 
@@ -739,15 +740,17 @@ TOPIC_DUTIES: dict[str, Duty] = {
         law_code="18-07",
         topic="data_transfer",
         direct=_tri(
-            "It depends on compliance: you may store customer data on AWS, Firebase or another foreign "
-            "cloud only if the ANPDP authorizes the cross-border transfer and the destination ensures a "
-            "sufficient level of protection (Arts. 44–45 of Law 18-07).",
-            "Cela dépend des conditions : vous pouvez stocker des données clients sur AWS, Firebase ou "
-            "un autre cloud étranger uniquement si l'ANPDP autorise le transfert à l'étranger et si la "
-            "destination assure un niveau de protection suffisant (Art. 44-45 de la loi 18-07).",
-            "يتوقف ذلك على الشروط: يمكنك تخزين معطيات الزبائن على AWS أو Firebase أو أي سحابة أجنبية "
-            "فقط إذا رخّصت ANPDP بالنقل إلى الخارج وتوفر الجهة المقصودة مستوى حماية كافياً (المادتان "
-            "44-45 من القانون 18-07).",
+            "It depends on compliance: you may store customer data on AWS or Firebase, or use Google "
+            "Analytics or another foreign service, only if the ANPDP authorizes the cross-border "
+            "transfer and the destination ensures a sufficient level of protection (Arts. 44–45 of "
+            "Law 18-07).",
+            "Cela dépend des conditions : vous pouvez stocker des données clients sur AWS ou Firebase, "
+            "ou utiliser Google Analytics ou un autre service étranger, uniquement si l'ANPDP autorise "
+            "le transfert à l'étranger et si la destination assure un niveau de protection suffisant "
+            "(Art. 44-45 de la loi 18-07).",
+            "يتوقف ذلك على الشروط: يمكنك تخزين معطيات الزبائن على AWS أو Firebase، أو استعمال Google "
+            "Analytics أو أي خدمة أجنبية أخرى، فقط إذا رخّصت ANPDP بالنقل إلى الخارج وتوفر الجهة "
+            "المقصودة مستوى حماية كافياً (المادتان 44-45 من القانون 18-07).",
         ),
         must=_tri(
             "Get the ANPDP's prior authorization before any transfer abroad and ensure a sufficient "
@@ -1323,6 +1326,258 @@ TOPIC_DUTIES: dict[str, Duty] = {
         articles=(),
         portals=("https://sidjilcom.cnrc.dz/", "https://www.joradp.dz/"),
     ),
+    "data_deletion": Duty(
+        law_code="18-07",
+        topic="data_deletion",
+        direct=_tri(
+            "Not every deletion request is automatic: where processing does not comply with Law "
+            "18-07, the controller must update, rectify, erase or lock the data free of charge "
+            "within 10 days of notification (Art. 35); the customer may also object for "
+            "legitimate reasons (Art. 36) and may withdraw consent at any time (Art. 7).",
+            "Toute demande de suppression n'est pas automatique : lorsque le traitement n'est pas "
+            "conforme à la loi 18-07, le responsable doit mettre à jour, rectifier, effacer ou "
+            "verrouiller les données gratuitement dans un délai de 10 jours suivant la "
+            "notification (Art. 35) ; le client peut aussi s'opposer pour des motifs légitimes "
+            "(Art. 36) et retirer son consentement à tout moment (Art. 7).",
+            "ليس كل طلب حذف تلقائياً: عندما لا تتوافق المعالجة مع القانون 18-07، يجب على المسؤول "
+            "عن المعالجة تحديث المعطيات أو تصحيحها أو محوها أو قفلها مجاناً خلال 10 أيام من "
+            "الإخطار (المادة 35)؛ ويمكن للزبون أيضاً الاعتراض لأسباب مشروعة (المادة 36) وسحب "
+            "موافقته في أي وقت (المادة 7).",
+        ),
+        must=_tri(
+            "Erase or lock the data free of charge within 10 days of the customer's request where "
+            "the processing does not comply with Law 18-07 (Art. 35), respect the customer's right "
+            "to object for legitimate reasons and to commercial prospecting (Art. 36), and obtain "
+            "explicit consent that the customer can withdraw at any time (Art. 7).",
+            "Effacez ou verrouillez les données gratuitement dans un délai de 10 jours à compter de "
+            "la demande du client lorsque le traitement n'est pas conforme à la loi 18-07 "
+            "(Art. 35), respectez son droit d'opposition pour des motifs légitimes et à la "
+            "prospection commerciale (Art. 36) et recueillez un consentement explicite qu'il peut "
+            "retirer à tout moment (Art. 7).",
+            "امحُ المعطيات أو اقفلها مجاناً خلال 10 أيام من طلب الزبون عندما لا تتوافق المعالجة مع "
+            "القانون 18-07 (المادة 35)، واحترم حقه في الاعتراض لأسباب مشروعة وعلى الاستهداف "
+            "التجاري (المادة 36)، واحصل على موافقة صريحة يمكنه سحبها في أي وقت (المادة 7).",
+        ),
+        if_not=_tri(
+            "Processing personal data without consent or despite the customer's objection for "
+            "commercial prospecting or legitimate reasons is punishable by imprisonment of 1–3 "
+            "years and a fine of 100,000–300,000 DZD (Art. 55); a refusal or failure to respond to "
+            "an Art. 35 request can be brought before the ANPDP, which investigates.",
+            "Le traitement de données personnelles sans consentement ou malgré l'opposition du "
+            "client pour la prospection commerciale ou pour des motifs légitimes est puni de 1 à 3 "
+            "ans d'emprisonnement et d'une amende de 100 000 à 300 000 DZD (Art. 55) ; un refus ou "
+            "une absence de réponse à une demande fondée sur l'Art. 35 peut être porté devant "
+            "l'ANPDP, qui enquête.",
+            "معالجة المعطيات الشخصية دون موافقة أو رغم اعتراض الزبون لأغراض الاستهداف التجاري أو "
+            "لأسباب مشروعة تُعاقب بالحبس من 1 إلى 3 سنوات وغرامة من 100,000 إلى 300,000 دج "
+            "(المادة 55)؛ ورفض طلباً مؤسساً على المادة 35 أو عدم الرد عليه يمكن أن يُعرض على "
+            "ANPDP التي تجري تحقيقاً.",
+        ),
+        refs=_tri(
+            "Law 18-07 (Arts. 7, 35, 36, 55)",
+            "Loi 18-07 (Art. 7, 35, 36, 55)",
+            "القانون 18-07 (المواد 7، 35، 36، 55)",
+        ),
+        articles=(
+            ("18-07", "35"),
+            ("18-07", "36"),
+            ("18-07", "7"),
+            ("18-07", "55"),
+        ),
+        portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
+    ),
+    "data_call_recording": Duty(
+        law_code="18-07",
+        topic="data_call_recording",
+        direct=_tri(
+            "You may record calls only with the caller's explicit consent and after informing the "
+            "caller first (Arts. 7 and 32 of Law 18-07); other rules on recording calls are not "
+            "covered here, so get legal advice before recording.",
+            "Vous ne pouvez enregistrer des appels qu'avec le consentement explicite de l'appelant "
+            "et après l'avoir informé au préalable (Art. 7 et 32 de la loi 18-07) ; les autres "
+            "règles sur l'enregistrement des appels ne sont pas couvertes ici, consultez un avocat "
+            "avant d'enregistrer.",
+            "لا يمكنك تسجيل المكالمات إلا بموافقة صريحة من المتصل وبعد إعلامه أولاً (المادتان 7 "
+            "و32 من القانون 18-07)؛ وهناك قواعد أخرى لتسجيل المكالمات غير مشمولة هنا، لذا استشر "
+            "محامياً قبل التسجيل.",
+        ),
+        must=_tri(
+            "Inform the caller first, before collecting the data, of the controller's identity, the "
+            "purposes, the recipients, the caller's rights and any transfer abroad (Art. 32), "
+            "obtain the caller's explicit consent before recording (Art. 7), apply appropriate "
+            "security measures (Art. 38), and check the other rules on recording calls with a "
+            "lawyer.",
+            "Informez l'appelant au préalable, avant de collecter les données, de l'identité du "
+            "responsable, des finalités, des destinataires, de ses droits et de tout transfert à "
+            "l'étranger (Art. 32), obtenez son consentement explicite avant l'enregistrement "
+            "(Art. 7), appliquez des mesures de sécurité appropriées (Art. 38) et vérifiez avec un "
+            "avocat les autres règles sur l'enregistrement des appels.",
+            "أعلم المتصل أولاً، قبل جمع المعطيات، بهوية المسؤول عن المعالجة والغايات والمرسل "
+            "إليهم وحقوقه وأي نقل إلى الخارج (المادة 32)، واحصل على موافقته الصريحة قبل التسجيل "
+            "(المادة 7)، واتخذ تدابير أمنية ملائمة (المادة 38)، وتحقق مع محام من القواعد الأخرى "
+            "لتسجيل المكالمات.",
+        ),
+        if_not=_tri(
+            "Processing personal data without explicit consent is punishable by imprisonment of 1–3 "
+            "years and a fine of 100,000–300,000 DZD (Art. 55); security failures carry a fine of "
+            "200,000–500,000 DZD (Art. 65).",
+            "Le traitement de données personnelles sans consentement explicite est puni de 1 à 3 "
+            "ans d'emprisonnement et d'une amende de 100 000 à 300 000 DZD (Art. 55) ; les "
+            "manquements à la sécurité sont passibles d'une amende de 200 000 à 500 000 DZD "
+            "(Art. 65).",
+            "معالجة المعطيات الشخصية دون موافقة صريحة تُعاقب بالحبس من 1 إلى 3 سنوات وغرامة من "
+            "100,000 إلى 300,000 دج (المادة 55)؛ والإخلال بواجبات الأمن يعاقب بغرامة من 200,000 "
+            "إلى 500,000 دج (المادة 65).",
+        ),
+        refs=_tri(
+            "Law 18-07 (Arts. 7, 32, 38, 55, 65)",
+            "Loi 18-07 (Art. 7, 32, 38, 55, 65)",
+            "القانون 18-07 (المواد 7، 32، 38، 55، 65)",
+        ),
+        articles=(
+            ("18-07", "7"),
+            ("18-07", "32"),
+            ("18-07", "38"),
+            ("18-07", "55"),
+            ("18-07", "65"),
+        ),
+        portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
+    ),
+    "crypto": Duty(
+        law_code="25-10",
+        topic="crypto",
+        direct=_tri(
+            "No. Law 25-10 (24 July 2025) bans issuing, buying, selling, using, holding, trading "
+            "or promoting virtual assets, running exchange platforms and crypto mining by "
+            "inserting Art. 6 bis into Law 05-01, so you cannot open a crypto exchange startup.",
+            "Non. La loi 25-10 (24 juillet 2025) interdit l'émission, l'achat, la vente, "
+            "l'utilisation, la détention, la négociation ou la promotion d'actifs virtuels, "
+            "l'exploitation de plateformes d'échange et le minage de cryptomonnaies en insérant "
+            "l'Art. 6 bis dans la loi 05-01 ; vous ne pouvez donc pas ouvrir une startup d'échange "
+            "de cryptomonnaies.",
+            "لا. يحظر القانون 25-10 (24 يوليو 2025) إصدار الأصول الافتراضية أو شراءها أو بيعها "
+            "أو استعمالها أو حيازتها أو تداولها أو الترويج لها، وإنشاء منصات تداولها أو تشغيلها "
+            "أو استغلالها، وتعدين العملات المشفرة، بإدراج المادة 6 مكرر في القانون 05-01؛ لذلك "
+            "لا يمكنك فتح مؤسسة ناشئة لتبادل العملات المشفرة.",
+        ),
+        must=_tri(
+            "Do not issue, buy, sell, use, hold, trade or promote virtual assets, run an exchange "
+            "platform or mine crypto under Art. 6 bis of Law 05-01 (inserted by Law 25-10); choose "
+            "a lawful activity instead.",
+            "N'émettez pas, n'achetez pas, ne vendez pas, n'utilisez pas, ne détenez pas, "
+            "n'échangez pas et ne promouvez pas d'actifs virtuels, n'exploitez pas de plateforme "
+            "d'échange et ne minez pas de cryptomonnaies au titre de l'Art. 6 bis de la loi 05-01 "
+            "(inséré par la loi 25-10) ; choisissez une activité licite.",
+            "لا تُصدر الأصول الافتراضية أو تشترها أو تبعها أو تستعملها أو تحوزها أو تتداولها أو "
+            "تروّج لها، ولا تنشئ منصة تداول أو تشغّلها أو تستغلها أو تعدّن العملات المشفرة "
+            "(المادة 6 مكرر من القانون 05-01، المدرجة بالقانون 25-10)، واختر نشاطاً قانونياً "
+            "بديلاً.",
+        ),
+        if_not=_tri(
+            "Breach of Art. 6 bis is punished by imprisonment of 2 months–1 year and/or a fine of "
+            "200,000–1,000,000 DZD (Art. 31 bis of Law 05-01, inserted by Law 25-10), without "
+            "prejudice to stricter penalties.",
+            "La violation de l'Art. 6 bis est punie de 2 mois à 1 an d'emprisonnement et/ou d'une "
+            "amende de 200 000 à 1 000 000 DZD (Art. 31 bis de la loi 05-01, inséré par la loi "
+            "25-10), sans préjudice de peines plus sévères.",
+            "خرق المادة 6 مكرر يعاقب عليه بالحبس من شهرين إلى سنة وغرامة من 200,000 إلى 1,000,000 "
+            "دج أو بإحدى هاتين العقوبتين (المادة 31 مكرر من القانون 05-01، المدرجة بالقانون "
+            "25-10)، دون الإخلال بالعقوبات الأشد.",
+        ),
+        refs=_tri(
+            "Law 25-10 (Arts. 5, 13); Law 05-01 (Arts. 6 bis, 31 bis)",
+            "Loi 25-10 (Art. 5, 13) ; loi 05-01 (Art. 6 bis, 31 bis)",
+            "القانون 25-10 (المادتان 5 و13)؛ القانون 05-01 (المادتان 6 مكرر و31 مكرر)",
+        ),
+        articles=(("25-10", "6 bis"), ("25-10", "31 bis")),
+        portals=("https://www.joradp.dz/",),
+    ),
+    "unknown": Duty(
+        law_code="",
+        topic="unknown",
+        direct={
+            "en": (
+                "I don't have enough information to answer this. I can only cover these topics: "
+                "Startup and Scale-up labels, SAS and company creation, foreign ownership, "
+                "Auto-Entrepreneur, e-commerce, personal-data duties (declaration, security, DPO, "
+                "retention, marketing, deletion, call recording), cross-border data transfers, "
+                "breach notification, and crypto/virtual assets."
+            ),
+            "fr": (
+                "Je n'ai pas assez d'informations pour répondre à cette question. Je peux seulement "
+                "couvrir ces sujets : label Startup et Scale-up, SAS et création de société, "
+                "propriété étrangère, Auto-Entrepreneur, commerce électronique, obligations de "
+                "protection des données (déclaration, sécurité, DPO, conservation, marketing, "
+                "suppression, enregistrement des appels), transferts de données transfrontaliers, "
+                "notification des violations et crypto-actifs."
+            ),
+            "ar": (
+                "ليست لدي معلومات كافية للإجابة عن هذا السؤال. يمكنني تغطية هذه المواضيع فقط: "
+                "علامة Startup و Scale-up، وشركة SAS وتأسيس الشركات، والملكية الأجنبية، والمقاول "
+                "الذاتي، والتجارة الإلكترونية، وواجبات حماية المعطيات (التصريح، الأمن، مندوب حماية "
+                "المعطيات، الحفظ، التسويق، حذف الحساب، تسجيل المكالمات)، ونقل المعطيات إلى الخارج، "
+                "والإخطار بالخرق، والأصول الافتراضية والعملات المشفرة."
+            ),
+            "ary-dz": (
+                "ما عنديش معلومات كافية باش نجاوب على هاد السؤال. نقدر نغطي غير هاد المواضيع: "
+                "علامة Startup و Scale-up، وشركة SAS وتأسيس الشركات، والملكية الأجنبية، والمقاول "
+                "الذاتي، والتجارة الإلكترونية، وواجبات حماية المعطيات (التصريح، الأمن، مندوب حماية "
+                "المعطيات، الحفظ، التسويق، حذف الحساب، تسجيل المكالمات)، ونقل المعطيات للخارج، "
+                "والإخطار بالخرق، والأصول الافتراضية والعملات المشفرة."
+            ),
+        },
+        must={
+            "en": (
+                "Pick one of the covered topics above and ask a specific question so I can match it "
+                "to a reliable source."
+            ),
+            "fr": (
+                "Choisissez l'un des sujets couverts ci-dessus et posez une question précise pour "
+                "que je puisse la relier à une source fiable."
+            ),
+            "ar": (
+                "اختر موضوعاً من المواضيع المشمولة أعلاه واطرح سؤالاً محدداً حتى أتمكن من ربطه "
+                "بمصدر موثوق."
+            ),
+            "ary-dz": (
+                "اختار موضوع من القائمة اللي فوق واطرح سؤال محدد باش نقدر نربطو بمصدر موثوق."
+            ),
+        },
+        if_not={
+            "en": (
+                "No reliable answer can be given until your question matches a covered topic and a "
+                "specific source."
+            ),
+            "fr": (
+                "Aucune réponse fiable ne peut être donnée tant que votre question ne correspond "
+                "pas à un sujet couvert et à une source précise."
+            ),
+            "ar": (
+                "لا يمكن تقديم جواب موثوق قبل مطابقة سؤالك بموضوع مشمول ومصدر محدد."
+            ),
+            "ary-dz": (
+                "ما نقدرش نعطيك جواب موثوق قبل ما نطابق سؤالك مع موضوع مشمول ومصدر محدد."
+            ),
+        },
+        refs={
+            "en": (
+                "No specific source was selected for this question; see the covered topics listed "
+                "above."
+            ),
+            "fr": (
+                "Aucune source précise n'a été sélectionnée pour cette question ; consultez les "
+                "sujets couverts ci-dessus."
+            ),
+            "ar": (
+                "لم يتم اختيار مصدر محدد لهذا السؤال؛ راجع المواضيع المشمولة المذكورة أعلاه."
+            ),
+            "ary-dz": (
+                "ما تخترناش مصدر محدد لهاد السؤال؛ شوف المواضيع المشمولة اللي فوق."
+            ),
+        },
+        articles=(),
+        portals=(),
+    ),
     "generic": Duty(
         law_code="",
         topic="generic",
@@ -1358,10 +1613,35 @@ _PENALTY_INTENT_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Term lists support a trailing "*" for stem matching (e.g. "declar*" matches
+# "declare", "declaration" and "declarer"). Latin terms are matched on word
+# boundaries so "aws" never matches "laws" and "log" never matches "login";
+# Arabic terms stay substring-matched because prefixes/suffixes attach to words.
+def _term_pattern(term: str) -> str:
+    prefix = term.endswith("*")
+    core = term[:-1] if prefix else term
+    if re.search(r"[\u0600-\u06FF]", core):
+        return re.escape(core)
+    left = r"(?<![a-z0-9])" if core[0].isalnum() else ""
+    if prefix:
+        right = r"[a-z0-9]*"
+    else:
+        right = r"(?![a-z0-9])" if core[-1].isalnum() else ""
+    return f"{left}{re.escape(core)}{right}"
+
+
+def _has_any(query: str, terms: tuple[str, ...]) -> bool:
+    if not query or not terms:
+        return False
+    pattern = "|".join(_term_pattern(term) for term in terms if term)
+    return bool(re.search(pattern, query))
+
+
 _TRANSFER_TERMS = (
-    "transfer", "transfert", "abroad", "etranger", "cross-border", "crossborder",
+    "transfer*", "transfert*", "abroad", "etranger*", "cross-border", "crossborder",
     "aws", "cloud", "gcp", "azure", "firebase", "supabase", "vercel", "netlify",
     "heroku", "digitalocean", "cloudflare", "openai", "anthropic",
+    "google analytics", "analytics",
     "foreign ai", "foreign-ai", "ai api", "foreign api", "api etrangere", "api d'ia",
     "ia etrangere", "foreign server", "serveur etranger", "foreign hosting",
     "hebergement etranger", "hosted abroad", "stockage etranger", "cloud etranger",
@@ -1374,39 +1654,65 @@ _MARKETING_TERMS = (
     "رسايل", "دعايه", "اعلان", "اعلانات",
 )
 _RETENTION_TERMS = (
-    "retention", "retain", "conserver", "conservation", "duree de conservation",
+    "retention", "retain*", "conserv*", "duree de conservation",
     "how long", "combien de temps", "storage period", "keep data",
     "keep personal data", "مده حفظ", "مده الحفظ", "حفظ", "فتره الحفظ",
     "مده الاحتفاظ", "الاحتفاظ",
 )
-_CONSENT_TERMS = ("consent", "consentement", "موافقه", "prospecting", "استهداف")
+_CONSENT_TERMS = ("consent*", "موافقه", "prospecting", "استهداف")
 _DECLARE_TERMS = (
-    "declar", "declare", "declaration", "authorization", "autorisation",
+    "declar*", "authoriz*", "authoris*", "autoris*", "autorisation*",
     "تصريح", "تصرح", "صرح", "نصرح", "ترخيص",
 )
 _PROTECT_TERMS = (
-    "protect", "proteger", "protege", "protection", "securite", "security",
-    "secure", "حمي", "احمي", "نحمي", "حمايه", "امن", "تامين",
+    "protect*", "proteg*", "secur*", "حمي", "احمي", "نحمي", "حمايه", "امن", "تامين",
 )
 _DPO_TERMS = (
-    "dpo", "data protection officer", "delegue", "مندوب", "register", "registre",
-    "processing register", "registre des activites", "سجل المعالجه", "carnet",
-    "operations log", "log",
+    "dpo", "data protection officer", "delegue*", "مندوب",
+    "processing register", "register of processing", "register of processing activities",
+    "registre des activites", "registre de traitement", "registre du traitement",
+    "tenue du registre", "tenue d'un registre", "tenue des registres",
+    "operations log", "automated operations log", "carnet*",
+    "سجل المعالجه", "سجل انشطه المعالجه", "سجل انشطه", "سجلات المعالجه",
 )
 _DATA_TERMS = (
     "data", "donnees", "personal", "personnelles", "privacy", "vie privee", "anpdp",
     "18-07", "25-11", "database", "base de donnees", "customer", "customers",
-    "client", "clients", "phone", "telephone", "processing", "traitement",
+    "client", "clients", "phone", "phones", "telephone", "processing", "traitement*",
+    "user", "users", "utilisateur*",
     "breach", "leak", "fuite", "معطيات", "بيانات", "شخصيه", "موافقه", "تصريح",
     "تصرح", "صرح", "ترخيص", "معالجه", "تسريب", "تسرب", "خرق", "اختراق", "نقل",
-    "سحابه", "سحاب", "تخزين", "نخزن", "زباين", "زبائن", "عملاء", "هاتف",
+    "سحابه", "سحاب", "تخزين", "نخزن", "زباين", "زبائن", "عملاء", "هاتف", "المستخدم*",
+)
+_DELETION_TERMS = (
+    "delet*", "eras*", "effac*", "supprim*", "right to be forgotten",
+    "droit a l'effacement", "droit a l'oubli",
+    "حذف", "محو", "امح", "احذف", "مسح البيانات", "الغاء الحساب",
+)
+_CALL_RECORDING_TERMS = (
+    "call recording", "call recordings", "record calls", "recording calls",
+    "record phone calls", "recording phone calls", "record a call", "record my calls",
+    "record client calls", "record customer calls",
+    "enregistrer des appels", "enregistrement des appels", "enregistrement d'appels",
+    "enregistrement d'un appel", "enregistrer les appels", "enregistrer mes appels",
+    "تسجيل المكالمات", "تسجيل مكالمات", "تسجيل المكالمة", "تسجيل المكالمات الهاتفية",
+    "تسجيل المحادثات الهاتفية", "أسجل المكالمات", "اسجل المكالمات",
+)
+_CRYPTO_TERMS = (
+    "crypto", "cryptocurrenc*", "bitcoin*", "virtual asset*", "virtual currenc*",
+    "digital asset*", "digital currenc*", "crypto asset*", "crypto-asset*",
+    "crypto exchange", "crypto mining", "crypto-mining", "exchange platform",
+    "mining crypto", "25-10", "05-01", "binance", "coinbase",
+    "عملات مشفره", "عمله مشفره", "العملات المشفره", "عمله رقميه", "عملات رقميه",
+    "اصول افتراضيه", "الاصول الافتراضيه", "الاصول الرقميه", "منصه تداول",
+    "منصات تداول", "تعدين", "بيتكوين", "كريبتو",
 )
 _ECOMMERCE_TERMS = (
     "e-commerce", "ecommerce", "18-05", ".dz", "com.dz", "online sale", "sell online",
     "selling online", "local hosting", "cnrc", "delivery", "website", "marketplace",
-    "online shop", "domain", "vente en ligne", "vendre en ligne", "hebergement",
+    "online shop", "domain", "domaine", "vente en ligne", "vendre en ligne", "hebergement",
     "heberger", "livraison", "boutique", "تجاره الكترونيه", "تجاره", "توصيل",
-    "موقع", "متجر", "نطاق", "بيع", "اونلاين",
+    "متجر", "نطاق", "بيع", "اونلاين", "موقع الكتروني", "موقع بيع", "استضافه الموقع",
 )
 _STARTUP_TERMS = (
     "label", "startup.dz", "20-254", "علامه", "وسم", "موسسه ناشئه",
@@ -1431,9 +1737,12 @@ _TAX_TERMS = (
     "ضريبه", "ضرايب", "ضرائب", "جبايه", "جبائي",
 )
 _COMPANY_TERMS = (
-    "sarl", "eurl", "societe", "company", "incorporate", "incorporer",
-    "creer une entreprise", "creation d'entreprise", "notaire", "statuts",
-    "capital social", "شركه", "تاسيس", "سجل تجاري", "موثق", "راسمال",
+    "sarl", "eurl", "societe", "company creation", "company formation",
+    "create a company", "creating a company", "start a company", "open a company",
+    "set up a company", "register a company", "registering a company",
+    "company registration", "incorporate", "incorporer", "creer une entreprise",
+    "creation d'entreprise", "immatricul*", "notaire", "statuts", "capital social",
+    "شركه", "تاسيس", "سجل تجاري", "موثق", "راسمال",
 )
 _LABEL_DEADLINE_TERMS = (
     "deadline", "delai", "review deadline", "committee must respond", "اجل",
@@ -1457,18 +1766,230 @@ _TOPIC_ORDER = (
     "data_transfer",
     "data_retention",
     "data_marketing",
+    "data_deletion",
+    "data_call_recording",
     "data_penalty_declare",
     "data_penalty_consent",
     "data_penalty_marketing",
     "data_penalty_transfer",
     "data_penalty_dpo",
+    "crypto",
+    "breach",
     "company_creation",
+    "unknown",
     "generic",
 )
 
+# Fixed list Gemini may choose from. "generic" is intentionally not routable:
+# out-of-scope or unsure questions must select "unknown", never generic advice.
+ROUTING_TOPICS: tuple[str, ...] = tuple(t for t in _TOPIC_ORDER if t != "generic")
 
-def _has_any(query: str, terms: tuple[str, ...]) -> bool:
-    return any(term in query for term in terms)
+ROUTING_TOPIC_LABELS: dict[str, str] = {
+    "sas": "SAS incorporation (Law 22-09)",
+    "foreign_owner": "foreign ownership (Law 22-18)",
+    "startup_label": "Startup label and benefits (Decree 20-254 / 25-311)",
+    "label_deadline": "Startup label review deadline (Decree 20-254 Art. 13)",
+    "scaleup": "Scale-up label (Decree 25-311)",
+    "ecommerce": "e-commerce, online selling, hosting and .com.dz (Law 18-05)",
+    "auto_entrepreneur": "Auto-Entrepreneur status, IFU and cap (Law 22-23)",
+    "data_db": "general personal-data obligations and customer databases (Law 18-07 / 25-11)",
+    "data_declare": "declaration or authorization to the ANPDP (Law 18-07 Arts. 12-13)",
+    "data_protect": "security and confidentiality of personal data (Law 18-07 Art. 38)",
+    "data_dpo": "DPO, processing register and operations log (Law 25-11 Arts. 41 bis+)",
+    "data_transfer": "cross-border data transfer, foreign hosting/cloud/API or Google Analytics (Law 18-07 Arts. 44-45)",
+    "data_retention": "data retention duration and duties (no fixed period)",
+    "data_marketing": "marketing, commercial prospecting, SMS consent and objection (Art. 36)",
+    "data_deletion": "customer/account deletion, erasure or rectification requests (Arts. 35, 36, 7)",
+    "data_call_recording": "recording phone calls with clients, consent and informing the caller (Arts. 7, 32)",
+    "data_penalty_declare": "penalty for processing without declaration/authorization (Art. 56)",
+    "data_penalty_consent": "penalty for processing without consent (Art. 55)",
+    "data_penalty_marketing": "penalty for unlawful marketing/prospecting",
+    "data_penalty_transfer": "penalty for unlawful transfer abroad (Art. 67)",
+    "data_penalty_dpo": "penalty for missing DPO/registers (Law 25-11 / 18-07)",
+    "crypto": "crypto, virtual assets, crypto exchange platforms and mining (Law 25-10 / 05-01)",
+    "breach": "personal-data breach, leak or unauthorized access (Law 18-07 Art. 43)",
+    "company_creation": "company creation, legal forms, bylaws and CNRC registration (Law 15-20)",
+    "unknown": "question unclear, unsure, or not covered by any other topic",
+}
+# Backwards/forwards-friendly alias used by callers and tests.
+TOPIC_DESCRIPTIONS = ROUTING_TOPIC_LABELS
+
+_TOPIC_ALIASES: dict[str, str] = {
+    "transfer": "data_transfer",
+    "foreign_transfer": "data_transfer",
+    "cross_border_transfer": "data_transfer",
+    "transfer_abroad": "data_transfer",
+    "data_transfer_abroad": "data_transfer",
+    "international_transfer": "data_transfer",
+    "google_analytics": "data_transfer",
+    "firebase": "data_transfer",
+    "dpo": "data_dpo",
+    "data_protection_officer": "data_dpo",
+    "processing_register": "data_dpo",
+    "deletion": "data_deletion",
+    "data_erasure": "data_deletion",
+    "erasure": "data_deletion",
+    "right_to_erasure": "data_deletion",
+    "delete_account": "data_deletion",
+    "account_deletion": "data_deletion",
+    "call_recording": "data_call_recording",
+    "recording_calls": "data_call_recording",
+    "recording_phone_calls": "data_call_recording",
+    "phone_call_recording": "data_call_recording",
+    "crypto_assets": "crypto",
+    "crypto_asset": "crypto",
+    "virtual_assets": "crypto",
+    "virtual_asset": "crypto",
+    "cryptocurrency": "crypto",
+    "cryptocurrencies": "crypto",
+    "crypto_exchange": "crypto",
+    "bitcoin": "crypto",
+    "declaration": "data_declare",
+    "data_declaration": "data_declare",
+    "anpdp_declaration": "data_declare",
+    "security": "data_protect",
+    "data_security": "data_protect",
+    "protection": "data_protect",
+    "data_protection": "data_db",
+    "database": "data_db",
+    "customer_database": "data_db",
+    "retention": "data_retention",
+    "data_conservation": "data_retention",
+    "marketing": "data_marketing",
+    "prospecting": "data_marketing",
+    "commercial_prospecting": "data_marketing",
+    "sms_marketing": "data_marketing",
+    "startup": "startup_label",
+    "startup_labeling": "startup_label",
+    "scale_up": "scaleup",
+    "foreign_ownership": "foreign_owner",
+    "foreign_investment": "foreign_owner",
+    "company": "company_creation",
+    "company_formation": "company_creation",
+    "e_commerce": "ecommerce",
+    "online_sales": "ecommerce",
+    "autoentrepreneur": "auto_entrepreneur",
+    "auto": "auto_entrepreneur",
+    "data_breach": "breach",
+    "breach_notification": "breach",
+    "penalty_declaration": "data_penalty_declare",
+    "penalty_consent": "data_penalty_consent",
+    "penalty_marketing": "data_penalty_marketing",
+    "penalty_transfer": "data_penalty_transfer",
+    "penalty_dpo": "data_penalty_dpo",
+    "generic": "unknown",
+    "other": "unknown",
+    "unsure": "unknown",
+    "not_covered": "unknown",
+    "not_sure": "unknown",
+    "out_of_scope": "unknown",
+    "none": "unknown",
+}
+_TOPIC_JSON_KEYS = (
+    "topics", "topic", "selected_topics", "selected", "choices", "ids",
+    "labels", "answers", "answer", "result", "classification", "route", "routes",
+)
+
+
+def _normalize_topic_token(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", value.strip().lower()).strip("_")
+
+
+def canonical_topic(value: str) -> str | None:
+    """Map a model-provided topic (id or common alias) onto the fixed topic list."""
+    if not isinstance(value, str):
+        return None
+    token = _normalize_topic_token(value)
+    if not token:
+        return None
+    if token == "unknown":
+        return "unknown"
+    if token in ROUTING_TOPICS:
+        return token
+    return _TOPIC_ALIASES.get(token)
+
+
+def _collect_topic_values(value: object) -> list[str]:
+    if isinstance(value, str):
+        return [part for part in re.split(r"[,;|\n]+", value) if part.strip()]
+    if isinstance(value, list):
+        out: list[str] = []
+        for item in value:
+            out.extend(_collect_topic_values(item))
+        return out
+    if isinstance(value, dict):
+        out: list[str] = []
+        matched_key = False
+        for key in _TOPIC_JSON_KEYS:
+            if key in value:
+                matched_key = True
+                out.extend(_collect_topic_values(value[key]))
+        if not matched_key:
+            for item in value.values():
+                if isinstance(item, (str, list)):
+                    out.extend(_collect_topic_values(item))
+        return out
+    return []
+
+
+def parse_topic_choice(raw: str) -> list[str] | None:
+    """Parse Gemini's JSON topic selection; return None when it is not usable.
+
+    Accepts a JSON object ({"topics": [...]}, {"topic": "..."}) or array, tolerates
+    code fences and surrounding text, ignores unrecognised ids and lets an
+    explicit "unknown" dominate any mixed selection.
+    """
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    if not text:
+        return None
+    text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s*```$", "", text).strip()
+    parsed: object = None
+    try:
+        parsed = json.loads(text)
+    except Exception:
+        match = re.search(r"\{.*\}|\[.*\]", text, re.DOTALL)
+        if match:
+            try:
+                parsed = json.loads(match.group(0))
+            except Exception:
+                parsed = None
+    if parsed is None:
+        return None
+    values = _collect_topic_values(parsed)
+    topics: list[str] = []
+    for value in values:
+        topic = canonical_topic(value)
+        if topic is None:
+            continue
+        if topic == "unknown":
+            return ["unknown"]
+        if topic not in topics:
+            topics.append(topic)
+    return topics or None
+
+
+def duties_for_topics(
+    topics: list[str] | tuple[str, ...] | None,
+    limit: int = 5,
+) -> list[Duty]:
+    """Build duties for an explicit topic selection (unknown always dominates)."""
+    selected: list[str] = []
+    for raw in topics or ():
+        topic = canonical_topic(raw)
+        if topic is None:
+            continue
+        if topic == "unknown":
+            return [TOPIC_DUTIES["unknown"]]
+        if topic not in selected:
+            selected.append(topic)
+    selected.sort(
+        key=lambda t: _TOPIC_ORDER.index(t) if t in _TOPIC_ORDER else len(_TOPIC_ORDER)
+    )
+    duties = [TOPIC_DUTIES[t] for t in selected[: max(limit, 1)] if t in TOPIC_DUTIES]
+    return duties or [TOPIC_DUTIES["unknown"]]
 
 
 def _has_retention_intent(query: str) -> bool:
@@ -1476,8 +1997,7 @@ def _has_retention_intent(query: str) -> bool:
     if not _has_any(query, _RETENTION_TERMS):
         return False
     context_terms = _DATA_TERMS + _DPO_TERMS + (
-        "register", "registre", "سجل", "log", "carnet", "operations", "processing",
-        "traitement", "معالجه", "المعالجه", "انشطه",
+        "processing", "traitement*", "operations", "انشطه", "المعالجه",
     )
     return _has_any(query, context_terms)
 
@@ -1497,6 +2017,10 @@ def _data_penalty_topic(query: str) -> str:
 
 def _data_topic(query: str) -> str:
     """Pick the most specific lawful-data obligation topic for a non-penalty question."""
+    if _has_any(query, _DELETION_TERMS):
+        return "data_deletion"
+    if _has_any(query, _CALL_RECORDING_TERMS):
+        return "data_call_recording"
     if _has_any(query, _TRANSFER_TERMS):
         return "data_transfer"
     if _has_retention_intent(query):
@@ -1512,6 +2036,90 @@ def _data_topic(query: str) -> str:
     return "data_db"
 
 
+def detect_topics(query: str) -> list[str]:
+    """Deterministic keyword routing over the fixed topic list.
+
+    Returns ["unknown"] when nothing covered matches; never returns "generic".
+    """
+    q = normalize_arabic_and_latin(query or "")
+    if not q:
+        return ["unknown"]
+    if is_breach_query(q):
+        return ["breach"]
+
+    crypto_signal = _has_any(q, _CRYPTO_TERMS)
+    deletion_signal = _has_any(q, _DELETION_TERMS)
+    call_signal = _has_any(q, _CALL_RECORDING_TERMS)
+    transfer_signal = _has_any(q, _TRANSFER_TERMS)
+    marketing_signal = _has_any(q, _MARKETING_TERMS)
+    dpo_signal = _has_any(q, _DPO_TERMS)
+    retention_data = _has_retention_intent(q)
+    data_signal = (
+        _has_any(q, _DATA_TERMS)
+        or dpo_signal
+        or marketing_signal
+        or retention_data
+        or transfer_signal
+        or deletion_signal
+        or call_signal
+    )
+    if (
+        _PENALTY_INTENT_RE.search(q)
+        and data_signal
+        and not (crypto_signal or deletion_signal or call_signal)
+    ):
+        return [_data_penalty_topic(q)]
+
+    topics: list[str] = []
+
+    def add(topic: str) -> None:
+        if topic not in topics:
+            topics.append(topic)
+
+    if crypto_signal:
+        add("crypto")
+    if _has_any(q, _FOREIGN_TERMS):
+        add("foreign_owner")
+    if _SAS_RE.search(q):
+        add("sas")
+    if _has_any(q, _SCALEUP_TERMS):
+        add("scaleup")
+    if _has_any(q, _LABEL_DEADLINE_TERMS) and (
+        "20-254" in q or _ARTICLE_13_RE.search(q) or _has_any(q, _STARTUP_TERMS)
+    ):
+        add("label_deadline")
+    elif _has_any(q, _STARTUP_TERMS):
+        add("startup_label")
+    if _has_any(q, _ECOMMERCE_TERMS):
+        add("ecommerce")
+    if _has_any(q, _AUTO_TERMS):
+        add("auto_entrepreneur")
+
+    # Explicit data sub-topics dispatch before the general data_db fallback and
+    # before penalty routing so deletion/call-recording/crypto questions keep
+    # their own articles.
+    if deletion_signal:
+        add("data_deletion")
+    if call_signal:
+        add("data_call_recording")
+    if transfer_signal:
+        add("data_transfer")
+    if data_signal and not (deletion_signal or call_signal or transfer_signal):
+        add(_data_topic(q))
+
+    if not topics and _has_any(q, _TAX_TERMS):
+        add("auto_entrepreneur")
+    if not topics and _has_any(q, _COMPANY_TERMS):
+        add("company_creation")
+    if not topics:
+        return ["unknown"]
+
+    topics.sort(
+        key=lambda t: _TOPIC_ORDER.index(t) if t in _TOPIC_ORDER else len(_TOPIC_ORDER)
+    )
+    return topics
+
+
 def select_duties(
     plan: QueryPlan,
     matched_articles: list[LegalArticle],
@@ -1521,56 +2129,11 @@ def select_duties(
 
     Detection is keyword-based on the normalized question so unrelated FTS hits or
     broad domain tags (for example English "startup" in a DPO question) do not add
-    laws that are irrelevant to the answer.
+    laws that are irrelevant to the answer. Unmatched questions select the
+    dedicated "unknown" duty (never the old generic database-advice fallback).
     """
-    query = normalize_arabic_and_latin(plan.original_query or "")
-
-    if is_breach_query(query):
-        return [TOPIC_DUTIES["breach"]]
-
-    retention_data = _has_retention_intent(query)
-    data_signal = (
-        _has_any(query, _DATA_TERMS)
-        or _has_any(query, _DPO_TERMS)
-        or _has_any(query, _MARKETING_TERMS)
-        or retention_data
-    )
-    if _PENALTY_INTENT_RE.search(query) and data_signal:
-        return [TOPIC_DUTIES[_data_penalty_topic(query)]]
-
-    topics: list[str] = []
-
-    def add(topic: str) -> None:
-        if topic not in topics:
-            topics.append(topic)
-
-    if _has_any(query, _FOREIGN_TERMS):
-        add("foreign_owner")
-    if _SAS_RE.search(query):
-        add("sas")
-    if _has_any(query, _SCALEUP_TERMS):
-        add("scaleup")
-    if _has_any(query, _LABEL_DEADLINE_TERMS) and (
-        "20-254" in query or _ARTICLE_13_RE.search(query) or _has_any(query, _STARTUP_TERMS)
-    ):
-        add("label_deadline")
-    elif _has_any(query, _STARTUP_TERMS):
-        add("startup_label")
-    if _has_any(query, _ECOMMERCE_TERMS):
-        add("ecommerce")
-    if _has_any(query, _AUTO_TERMS):
-        add("auto_entrepreneur")
-    if data_signal:
-        add(_data_topic(query))
-    if not topics and _has_any(query, _TAX_TERMS):
-        add("auto_entrepreneur")
-    if not topics and _has_any(query, _COMPANY_TERMS):
-        add("company_creation")
-    if not topics:
-        add("generic")
-
-    topics.sort(key=lambda t: _TOPIC_ORDER.index(t) if t in _TOPIC_ORDER else len(_TOPIC_ORDER))
-    return [TOPIC_DUTIES[t] for t in topics[:limit]]
+    topics = detect_topics(plan.original_query or "")
+    return duties_for_topics(topics, limit=limit)
 
 
 def duties_for_laws(law_codes: list[str], lang: Lang) -> tuple[str, str]:
