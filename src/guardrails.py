@@ -26,7 +26,7 @@ DARIJA_HINTS = {
     "kifech", "kifach", "wach", "wesh", "bghit", "nheb", "dir", "ndir",
     "charika", "khedma", "drahem", "rasmal", "ta3", "ntaa", "dyal", "machi",
     "lazem", "ynjem", "nejem", "nakhdem", "khoya", "sahbi", "alger",
-    "واش", "كيفاش", "بغيت", "ندير", "نتاع", "تاع", "نجم", "ماشي", "ديال", "علاش",
+    "واش", "كيفاش", "بغيت", "باغي", "ندير", "نتاع", "تاع", "نجم", "ماشي", "ديال", "علاش",
     "شحال", "قداش",
 }
 

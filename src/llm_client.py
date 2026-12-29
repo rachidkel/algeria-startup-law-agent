@@ -23,6 +23,8 @@ from .obligations import (
     ROUTING_TOPICS,
     TOPIC_DESCRIPTIONS,
     TOPIC_DUTIES,
+    answer_polarity_prefix,
+    direct_text_for_query,
     duties_for_topics,
     parse_topic_choice,
     select_duties,
@@ -996,12 +998,14 @@ def _custom_chunk_answer(
     )
 
 
-def _answer_from_duties(lang: str, duties: list[Duty] | None) -> str:
+def _answer_from_duties(lang: str, duties: list[Duty] | None, query: str = "") -> str:
     """Build the strict four-line answer in code from selected topic duties.
 
     This is the single answer builder for offline routing and for live Gemini topic
     selection: the model only chooses topic ids, while obligations, consequences and
-    sources always come from the curated article-backed duty records.
+    sources always come from the curated article-backed duty records. ``query`` is
+    used only to choose a question-appropriate direct wording and, when the question
+    clearly asks a yes/no question, a localized leading Yes/No.
     """
     ans_hdr, ref_hdr = _TEMPLATE_HEADERS[lang]
     must_hdr, if_hdr = _DUTY_HEADERS[lang]
@@ -1011,12 +1015,15 @@ def _answer_from_duties(lang: str, duties: list[Duty] | None) -> str:
     if len(duties) == 1 and duties[0].topic == "breach":
         return _synthesize_breach_offline(lang)
 
-    directs = [d.direct_text(lang) for d in duties]
+    directs = [direct_text_for_query(d, lang, query) for d in duties]
     musts = [d.text(lang)[0] for d in duties]
     if_nots = [d.text(lang)[1] for d in duties]
     refs = [d.refs_text(lang) for d in duties]
 
     direct_text = _join_directs(directs, is_ar) or TOPIC_DUTIES["unknown"].direct_text(lang)
+    prefix = answer_polarity_prefix(duties, lang, query)
+    if prefix and direct_text:
+        direct_text = f"{prefix} {direct_text}"
     must_text = _join_unique(musts, " ") or TOPIC_DUTIES["unknown"].text(lang)[0]
     if_text = _join_unique(if_nots, " ") or TOPIC_DUTIES["unknown"].text(lang)[1]
     refs_text = _join_unique(refs, " | ") or TOPIC_DUTIES["unknown"].refs_text(lang)
@@ -1064,7 +1071,7 @@ def _synthesize_offline(
         if chunk.doc_id.startswith("custom_") and not source_name.startswith("portal_"):
             return _custom_chunk_answer(lang, plan, chunk, duties)
 
-    return _answer_from_duties(lang, duties)
+    return _answer_from_duties(lang, duties, query=plan.original_query)
 
 
 def _prepare_gemini_answer(raw: str, lang: str, duties: list[Duty] | None) -> str:
@@ -1295,7 +1302,7 @@ def generate_answer(
             _record_selection(
                 selection_out, [d.topic for d in selected_duties], selected_duties
             )
-            answer = _answer_from_duties(lang, selected_duties)
+            answer = _answer_from_duties(lang, selected_duties, query=user_query)
             if on_delta is not None:
                 on_delta(answer)
             return answer, "gemini", ""

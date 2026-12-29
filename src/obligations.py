@@ -33,6 +33,9 @@ class Duty:
     topic: str = ""
     articles: tuple[tuple[str, str], ...] = ()
     portals: tuple[str, ...] = ()
+    # "required", "prohibited" or "restricted"; used only to prepend a localized
+    # Yes/No when the question itself asks a clear yes/no question.
+    polarity: str = ""
 
     @staticmethod
     def _key(mapping: dict[str, str], lang: Lang) -> str:
@@ -620,6 +623,48 @@ _DATA_GOV_MUST = _tri(
     "أنشطة المعالجة (المادة 41 مكرر 2) وسجلاً آلياً لعمليات المعالجة (المادة 41 مكرر 3).",
 )
 
+_CRYPTO_BASE = _tri(
+    "Law 25-10 (24 July 2025) bans issuing, buying, selling, using, holding, trading or promoting "
+    "virtual assets, running virtual-asset exchange platforms and crypto mining by inserting "
+    "Art. 6 bis into Law 05-01",
+    "La loi 25-10 (24 juillet 2025) interdit l'émission, l'achat, la vente, l'utilisation, la "
+    "détention, la négociation ou la promotion d'actifs virtuels, l'exploitation de plateformes "
+    "d'échange d'actifs virtuels et le minage de cryptomonnaies en insérant l'Art. 6 bis dans la "
+    "loi 05-01",
+    "يحظر القانون 25-10 (24 يوليو 2025) إصدار الأصول الافتراضية أو شراءها أو بيعها أو استعمالها "
+    "أو حيازتها أو تداولها أو الترويج لها، وإنشاء منصات تداول الأصول الافتراضية أو تشغيلها أو "
+    "استغلالها، وتعدين العملات المشفرة، بإدراج المادة 6 مكرر في القانون 05-01",
+)
+_CRYPTO_TAILS = {
+    "exchange": _tri(
+        ", so you cannot open a crypto exchange startup.",
+        " ; vous ne pouvez donc pas ouvrir une startup d'échange de cryptomonnaies.",
+        "؛ لذلك لا يمكنك فتح مؤسسة ناشئة لتبادل العملات المشفرة.",
+    ),
+    "payments": _tri(
+        ", so your app cannot accept payments in Bitcoin or other virtual assets.",
+        " ; votre application ne peut donc pas accepter de paiements en Bitcoin ou en d'autres "
+        "actifs virtuels.",
+        "؛ لذلك لا يمكن لتطبيقك قبول المدفوعات بالبيتكوين أو بالأصول الافتراضية الأخرى.",
+    ),
+    "holding": _tri(
+        ", so you cannot hold or keep virtual assets.",
+        " ; vous ne pouvez donc pas détenir ni conserver d'actifs virtuels.",
+        "؛ لذلك لا يمكنك حيازة الأصول الافتراضية أو الاحتفاظ بها.",
+    ),
+    "trading": _tri(
+        ", so you cannot buy, sell or trade virtual assets.",
+        " ; vous ne pouvez donc ni acheter, ni vendre, ni négocier d'actifs virtuels.",
+        "؛ لذلك لا يمكنك شراء الأصول الافتراضية أو بيعها أو تداولها.",
+    ),
+    "mining": _tri(
+        ", so you cannot mine crypto.",
+        " ; vous ne pouvez donc pas miner de cryptomonnaies.",
+        "؛ لذلك لا يمكنك تعدين العملات المشفرة.",
+    ),
+    "generic": _tri(".", ".", "."),
+}
+
 TOPIC_DUTIES: dict[str, Duty] = {
     "breach": Duty(
         law_code="18-07",
@@ -665,13 +710,14 @@ TOPIC_DUTIES: dict[str, Duty] = {
         law_code="18-07",
         topic="data_declare",
         direct=_tri(
-            "Yes. You must declare the customer database to the ANPDP on espace-rt.anpdp.dz before "
+            "You must declare the customer database to the ANPDP on espace-rt.anpdp.dz before "
             "starting processing, and keep the receipt (Arts. 12–13 of Law 18-07).",
-            "Oui. Vous devez déclarer la base de données clients à l'ANPDP sur espace-rt.anpdp.dz avant "
+            "Vous devez déclarer la base de données clients à l'ANPDP sur espace-rt.anpdp.dz avant "
             "de commencer le traitement et conserver le récépissé (Art. 12-13 de la loi 18-07).",
-            "نعم. يجب التصريح بقاعدة بيانات الزبائن لدى ANPDP عبر espace-rt.anpdp.dz قبل البدء "
+            "يجب التصريح بقاعدة بيانات الزبائن لدى ANPDP عبر espace-rt.anpdp.dz قبل البدء "
             "بالمعالجة والحفاظ على الوصل (المادتان 12-13 من القانون 18-07).",
         ),
+        polarity="required",
         must=_DATA_DECLARE_MUST,
         if_not=_DATA_PENALTY_IF,
         refs=_DATA_REFS,
@@ -702,17 +748,18 @@ TOPIC_DUTIES: dict[str, Duty] = {
         law_code="25-11",
         topic="data_dpo",
         direct=_tri(
-            "Yes. As a controller, you must designate a data protection officer (DPO) and send their "
+            "As a controller, you must designate a data protection officer (DPO) and send their "
             "contact details to the ANPDP (Art. 41 bis of Law 25-11); a single DPO may serve several "
             "controllers depending on their structure and size.",
-            "Oui. En tant que responsable du traitement, vous devez désigner un délégué à la protection "
+            "En tant que responsable du traitement, vous devez désigner un délégué à la protection "
             "des données (DPO) et communiquer ses coordonnées à l'ANPDP (Art. 41 bis de la loi 25-11) ; "
             "un seul DPO peut être désigné pour plusieurs responsables selon leur structure et leur "
             "taille.",
-            "نعم. يجب على المسؤول عن المعالجة تعيين مندوب لحماية المعطيات وإبلاغ ANPDP بمعلومات "
+            "يجب على المسؤول عن المعالجة تعيين مندوب لحماية المعطيات وإبلاغ ANPDP بمعلومات "
             "الاتصال به (المادة 41 مكرر من القانون 25-11)؛ ويمكن تعيين مندوب واحد لدى عدة مسؤولين عن "
             "المعالجة حسب هيكلهم وحجمهم.",
         ),
+        polarity="required",
         must=_tri(
             "Designate a data protection officer (DPO) and send their contact details to the ANPDP "
             "(Art. 41 bis); keep a processing register (Art. 41 bis 2) and an automated operations log "
@@ -735,6 +782,60 @@ TOPIC_DUTIES: dict[str, Duty] = {
         refs=_DPO_REFS,
         articles=_DPO_ARTICLES,
         portals=("https://anpdp.dz/", "https://www.joradp.dz/"),
+    ),
+    "hosting_contract": Duty(
+        law_code="18-07",
+        topic="hosting_contract",
+        direct=_tri(
+            "When a hosting company processes personal data on your behalf, you must choose a "
+            "processor offering sufficient guarantees on technical and organisational security "
+            "measures and ensure those measures are respected, and the processing must be governed "
+            "by a written contract or legal act binding the processor to you, under which it acts "
+            "only on your instructions and complies with Art. 38 (Art. 39 of Law 18-07).",
+            "Lorsqu'une société d'hébergement traite des données personnelles pour votre compte, "
+            "vous devez choisir un sous-traitant offrant des garanties suffisantes en matière de "
+            "mesures de sécurité techniques et organisationnelles et veiller au respect de ces "
+            "mesures, et le traitement doit être encadré par un contrat écrit ou un acte juridique "
+            "vous liant au sous-traitant, prévoyant qu'il n'agit que sur vos instructions et "
+            "respecte l'Art. 38 (Art. 39 de la loi 18-07).",
+            "عندما تعالج شركة استضافة معطيات شخصية لحسابك، يجب عليك اختيار متعاقد من الباطن يقدم "
+            "ضمانات كافية بشأن التدابير الأمنية التقنية والتنظيمية والسهر على احترامها، ويجب أن تتم "
+            "المعالجة بعقد كتابي أو عمل قانوني يربط المتعاقد من الباطن بك، وينص خاصة على أنه لا "
+            "يتصرف إلا بتعليماتك ويلتزم بالمادة 38 (المادة 39 من القانون 18-07).",
+        ),
+        must=_tri(
+            "Choose a hosting company or processor that offers sufficient guarantees on technical and "
+            "organisational security, ensure it respects those measures, and sign a written contract "
+            "or legal act binding it to act only on your instructions and comply with Art. 38 "
+            "(Art. 39); also apply appropriate security measures yourself (Art. 38).",
+            "Choisissez une société d'hébergement ou un sous-traitant offrant des garanties "
+            "suffisantes en matière de sécurité technique et organisationnelle, veillez au respect de "
+            "ces mesures et signez un contrat écrit ou un acte juridique le liant à n'agir que sur "
+            "vos instructions et à respecter l'Art. 38 (Art. 39) ; appliquez aussi vous-même des "
+            "mesures de sécurité appropriées (Art. 38).",
+            "اختر شركة استضافة أو متعاقداً من الباطن يقدم ضمانات كافية بشأن الأمن التقني والتنظيمي، "
+            "واسهر على احترام هذه التدابير، ووقّع عقداً كتابياً أو عملاً قانونياً يلزمه بالتصرف فقط "
+            "بتعليماتك وباحترام المادة 38 (المادة 39)؛ وطبّق أنت أيضاً تدابير أمنية ملائمة (المادة 38).",
+        ),
+        if_not=_tri(
+            "A fine of 200,000–500,000 DZD applies for failing to comply with the Art. 38 and Art. 39 "
+            "obligations, including using a hosting provider or processor without the required "
+            "contract or security guarantees (Art. 65).",
+            "Une amende de 200 000 à 500 000 DZD s'applique en cas de manquement aux obligations des "
+            "Art. 38 et 39, y compris le recours à un hébergeur ou sous-traitant sans le contrat ou "
+            "les garanties de sécurité exigés (Art. 65).",
+            "غرامة من 200,000 إلى 500,000 دج عن الإخلال بالالتزامات المنصوص عليها في المادتين 38 "
+            "و39، بما في ذلك استخدام شركة استضافة أو متعاقد من الباطن دون العقد أو ضمانات الأمن "
+            "المطلوبة (المادة 65).",
+        ),
+        refs=_tri(
+            "Law 18-07 (Arts. 38, 39, 65)",
+            "Loi 18-07 (Art. 38, 39, 65)",
+            "القانون 18-07 (المواد 38، 39، 65)",
+        ),
+        polarity="required",
+        articles=(("18-07", "39"), ("18-07", "38"), ("18-07", "65")),
+        portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
     ),
     "data_transfer": Duty(
         law_code="18-07",
@@ -1078,15 +1179,16 @@ TOPIC_DUTIES: dict[str, Duty] = {
         law_code="18-05",
         topic="ecommerce",
         direct=_tri(
-            "Yes. Selling online in Algeria requires registration in the commercial or crafts register "
+            "Selling online in Algeria requires registration in the commercial or crafts register "
             "(CNRC) and a website or page hosted in Algeria with a .com.dz domain (Arts. 8–9 of Law "
             "18-05).",
-            "Oui. Vendre en ligne en Algérie exige une immatriculation au registre du commerce ou de "
+            "Vendre en ligne en Algérie exige une immatriculation au registre du commerce ou de "
             "l'artisanat (CNRC) et un site ou une page hébergé en Algérie avec un domaine .com.dz "
             "(Art. 8-9 de la loi 18-05).",
-            "نعم. البيع عبر الإنترنت في الجزائر يتطلب التسجيل في السجل التجاري أو الحرفي (CNRC) وموقعاً "
+            "البيع عبر الإنترنت في الجزائر يتطلب التسجيل في السجل التجاري أو الحرفي (CNRC) وموقعاً "
             "أو صفحة مستضافة في الجزائر بنطاق .com.dz (المادتان 8-9 من القانون 18-05).",
         ),
+        polarity="required",
         must=DUTIES["18-05"].must,
         if_not=_tri(
             "Unregistered e-commerce leads to systematic suspension of the domain name by the domain "
@@ -1230,14 +1332,15 @@ TOPIC_DUTIES: dict[str, Duty] = {
         law_code="22-09",
         topic="sas",
         direct=_tri(
-            "No. You cannot incorporate as SAS directly: Law 22-09 reserves the SAS/SPAS/SPASU form "
+            "You cannot incorporate as SAS directly: Law 22-09 reserves the SAS/SPAS/SPASU form "
             "for companies holding the Startup label, with notarized bylaws and freely set share capital.",
-            "Non. Vous ne pouvez pas vous constituer directement en SAS : la loi 22-09 réserve la "
+            "Vous ne pouvez pas vous constituer directement en SAS : la loi 22-09 réserve la "
             "forme SAS/SPAS/SPASU aux sociétés titulaires du label Startup, avec des statuts notariés "
             "et un capital librement fixé.",
-            "لا. لا يمكنك التأسيس مباشرة كشركة SAS: القانون رقم 22-09 يحصر شكل SAS/SPAS/SPASU في "
+            "لا يمكنك التأسيس مباشرة كشركة SAS: القانون رقم 22-09 يحصر شكل SAS/SPAS/SPASU في "
             "الشركات الحاصلة على علامة Startup، بقانون أساسي موثق ورأس مال يحدد بحرية.",
         ),
+        polarity="restricted",
         must=DUTIES["22-09"].must,
         if_not=DUTIES["22-09"].if_not,
         refs=_tri(
@@ -1386,6 +1489,60 @@ TOPIC_DUTIES: dict[str, Duty] = {
         ),
         portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
     ),
+    "data_access": Duty(
+        law_code="18-07",
+        topic="data_access",
+        direct=_tri(
+            "The data subject has the right to obtain from you, as controller, confirmation of "
+            "whether their personal data are processed, the purposes, the categories of data and "
+            "the recipients, and an intelligible copy of the processed data and any available "
+            "information on their origin (Art. 34 of Law 18-07).",
+            "La personne concernée a le droit d'obtenir de vous, responsable du traitement, la "
+            "confirmation que ses données personnelles sont ou non traitées, les finalités, les "
+            "catégories de données et les destinataires, ainsi qu'une copie intelligible des données "
+            "traitées et toute information disponible sur leur origine (Art. 34 de la loi 18-07).",
+            "للشخص المعني الحق في الحصول منك بصفتك مسؤولاً عن المعالجة على تأكيد ما إذا كانت "
+            "معطياته الشخصية تُعالج أم لا، وعلى غايات المعالجة وفئات المعطيات والمرسل إليهم، وعلى "
+            "نسخة مفهومة من المعطيات المعالجة وعلى كل معلومة متاحة عن مصدرها (المادة 34 من القانون "
+            "18-07).",
+        ),
+        must=_tri(
+            "Answer the request: confirm whether the data are processed and provide the purposes, "
+            "categories, recipients, an intelligible copy of the data and any available information "
+            "on its origin (Art. 34); you may ask the ANPDP for response deadlines for legitimate "
+            "requests and object to manifestly abusive or repetitive requests, but you bear the "
+            "burden of proving that abuse (Art. 34).",
+            "Répondez à la demande : confirmez si les données sont traitées et fournissez les "
+            "finalités, les catégories, les destinataires, une copie intelligible des données et "
+            "toute information disponible sur leur origine (Art. 34) ; vous pouvez demander à "
+            "l'ANPDP des délais de réponse pour les demandes légitimes et vous opposer aux demandes "
+            "manifestement abusives ou répétitives, mais la charge de la preuve de cet abus vous "
+            "incombe (Art. 34).",
+            "استجب للطلب: أكّد ما إذا كانت المعطيات تُعالج وقدّم الغايات وفئات المعطيات والمرسل "
+            "إليهم ونسخة مفهومة من المعطيات وكل معلومة متاحة عن مصدرها (المادة 34)؛ ويمكنك طلب آجال "
+            "استجابة من ANPDP للطلبات المشروعة والاعتراض على الطلبات التعسفية الواضحة أو المتكررة، "
+            "لكن عبء إثبات ذلك يقع عليك (المادة 34).",
+        ),
+        if_not=_tri(
+            "Law 18-07 states no specific penalty for refusing an Art. 34 access request; a refusal "
+            "or failure to answer can be brought before the ANPDP, which investigates, and other "
+            "penalties apply only to their own offences.",
+            "La loi 18-07 ne prévoit aucune peine précise en cas de refus d'une demande d'accès "
+            "fondée sur l'Art. 34 ; un refus ou une absence de réponse peut être porté devant "
+            "l'ANPDP, qui enquête, et les autres peines ne visent que leurs propres infractions.",
+            "لا ينص القانون 18-07 على عقوبة محددة عند رفض طلب ولوج مؤسس على المادة 34؛ ويمكن عرض "
+            "الرفض أو عدم الرد على ANPDP التي تجري تحقيقاً، أما العقوبات الأخرى فتقصر على مخالفاتها "
+            "الخاصة.",
+        ),
+        refs=_tri(
+            "Law 18-07 (Art. 34)",
+            "Loi 18-07 (Art. 34)",
+            "القانون 18-07 (المادة 34)",
+        ),
+        polarity="required",
+        articles=(("18-07", "34"),),
+        portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
+    ),
     "data_call_recording": Duty(
         law_code="18-07",
         topic="data_call_recording",
@@ -1446,20 +1603,8 @@ TOPIC_DUTIES: dict[str, Duty] = {
     "crypto": Duty(
         law_code="25-10",
         topic="crypto",
-        direct=_tri(
-            "No. Law 25-10 (24 July 2025) bans issuing, buying, selling, using, holding, trading "
-            "or promoting virtual assets, running exchange platforms and crypto mining by "
-            "inserting Art. 6 bis into Law 05-01, so you cannot open a crypto exchange startup.",
-            "Non. La loi 25-10 (24 juillet 2025) interdit l'émission, l'achat, la vente, "
-            "l'utilisation, la détention, la négociation ou la promotion d'actifs virtuels, "
-            "l'exploitation de plateformes d'échange et le minage de cryptomonnaies en insérant "
-            "l'Art. 6 bis dans la loi 05-01 ; vous ne pouvez donc pas ouvrir une startup d'échange "
-            "de cryptomonnaies.",
-            "لا. يحظر القانون 25-10 (24 يوليو 2025) إصدار الأصول الافتراضية أو شراءها أو بيعها "
-            "أو استعمالها أو حيازتها أو تداولها أو الترويج لها، وإنشاء منصات تداولها أو تشغيلها "
-            "أو استغلالها، وتعدين العملات المشفرة، بإدراج المادة 6 مكرر في القانون 05-01؛ لذلك "
-            "لا يمكنك فتح مؤسسة ناشئة لتبادل العملات المشفرة.",
-        ),
+        direct={key: f"{value}." for key, value in _CRYPTO_BASE.items()},
+        polarity="prohibited",
         must=_tri(
             "Do not issue, buy, sell, use, hold, trade or promote virtual assets, run an exchange "
             "platform or mine crypto under Art. 6 bis of Law 05-01 (inserted by Law 25-10); choose "
@@ -1500,30 +1645,34 @@ TOPIC_DUTIES: dict[str, Duty] = {
                 "I don't have enough information to answer this. I can only cover these topics: "
                 "Startup and Scale-up labels, SAS and company creation, foreign ownership, "
                 "Auto-Entrepreneur, e-commerce, personal-data duties (declaration, security, DPO, "
-                "retention, marketing, deletion, call recording), cross-border data transfers, "
-                "breach notification, and crypto/virtual assets."
+                "retention, marketing, deletion, access requests, call recording), hosting/processor "
+                "contracts, cross-border data transfers, breach notification, and crypto/virtual "
+                "assets."
             ),
             "fr": (
                 "Je n'ai pas assez d'informations pour répondre à cette question. Je peux seulement "
                 "couvrir ces sujets : label Startup et Scale-up, SAS et création de société, "
                 "propriété étrangère, Auto-Entrepreneur, commerce électronique, obligations de "
                 "protection des données (déclaration, sécurité, DPO, conservation, marketing, "
-                "suppression, enregistrement des appels), transferts de données transfrontaliers, "
-                "notification des violations et crypto-actifs."
+                "suppression, demandes d'accès, enregistrement des appels), contrats "
+                "d'hébergement/sous-traitance, transferts de données transfrontaliers, notification "
+                "des violations et crypto-actifs."
             ),
             "ar": (
                 "ليست لدي معلومات كافية للإجابة عن هذا السؤال. يمكنني تغطية هذه المواضيع فقط: "
                 "علامة Startup و Scale-up، وشركة SAS وتأسيس الشركات، والملكية الأجنبية، والمقاول "
                 "الذاتي، والتجارة الإلكترونية، وواجبات حماية المعطيات (التصريح، الأمن، مندوب حماية "
-                "المعطيات، الحفظ، التسويق، حذف الحساب، تسجيل المكالمات)، ونقل المعطيات إلى الخارج، "
-                "والإخطار بالخرق، والأصول الافتراضية والعملات المشفرة."
+                "المعطيات، الحفظ، التسويق، حذف الحساب، طلبات الولوج، تسجيل المكالمات)، وعقود "
+                "الاستضافة/المعالج الفرعي، ونقل المعطيات إلى الخارج، والإخطار بالخرق، والأصول "
+                "الافتراضية والعملات المشفرة."
             ),
             "ary-dz": (
                 "ما عنديش معلومات كافية باش نجاوب على هاد السؤال. نقدر نغطي غير هاد المواضيع: "
                 "علامة Startup و Scale-up، وشركة SAS وتأسيس الشركات، والملكية الأجنبية، والمقاول "
                 "الذاتي، والتجارة الإلكترونية، وواجبات حماية المعطيات (التصريح، الأمن، مندوب حماية "
-                "المعطيات، الحفظ، التسويق، حذف الحساب، تسجيل المكالمات)، ونقل المعطيات للخارج، "
-                "والإخطار بالخرق، والأصول الافتراضية والعملات المشفرة."
+                "المعطيات، الحفظ، التسويق، حذف الحساب، طلبات الولوج، تسجيل المكالمات)، وعقود "
+                "الاستضافة/المعالج الفرعي، ونقل المعطيات للخارج، والإخطار بالخرق، والأصول "
+                "الافتراضية والعملات المشفرة."
             ),
         },
         must={
@@ -1698,6 +1847,71 @@ _CALL_RECORDING_TERMS = (
     "تسجيل المكالمات", "تسجيل مكالمات", "تسجيل المكالمة", "تسجيل المكالمات الهاتفية",
     "تسجيل المحادثات الهاتفية", "أسجل المكالمات", "اسجل المكالمات",
 )
+_DATA_ACCESS_TERMS = (
+    "right of access", "access request", "access requests", "subject access", "data access",
+    "request access", "requests access", "access his", "access her", "access their",
+    "access my", "access our", "copy of", "a copy", "copies of", "intelligible copy",
+    "droit d'acces", "demande d'acces", "demandes d'acces", "copie de", "une copie",
+    "copie des", "copie des donnees", "acces a ses", "acces a mes", "acces aux donnees",
+    "نسخه", "نسخ", "حق الولوج", "طلب ولوج", "طلب الوصول", "طلبات الولوج", "الولوج الي",
+    "الوصول الي", "الحصول علي نسخه", "نسخه من", "نسخه مفهومه",
+)
+_HOSTING_CONTRACT_TERMS = (
+    "hosting contract", "contract with my hosting", "contract with our hosting",
+    "contract with the hosting", "contract with a hosting", "contract with my host",
+    "contract with our host", "hosting company", "hosting provider", "hosting service provider",
+    "hosting service", "processor contract", "contract with a processor",
+    "contract with my processor", "data processing agreement", "processing agreement",
+    "subprocessor", "sub-processor",
+    "sous-traitant", "contrat d'hebergement", "contrat avec ma societe d'hebergement",
+    "contrat avec mon hebergeur", "contrat avec l'hebergeur", "societe d'hebergement",
+    "hebergeur",
+    "عقد استضافه", "عقد مع شركه الاستضافه", "عقد مع الاستضافه", "شركه الاستضافه",
+    "شركه استضافه", "شركات الاستضافه", "شركات استضافه", "مقدم خدمه الاستضافه",
+    "مزود الاستضافه", "مزود استضافه", "متعاقد من الباطن",
+    "المعالج الفرعي", "عقد معالجه", "عقد معالج",
+)
+_CRYPTO_EXCHANGE_TERMS = (
+    "exchange platform", "exchange platforms", "crypto exchange", "exchange startup",
+    "open a crypto exchange", "run an exchange", "running an exchange",
+    "plateforme d'echange", "plateformes d'echange", "startup d'echange",
+    "منصه تداول", "منصات تداول", "منصه لتبادل", "بورصه عملات", "بورصه",
+)
+_CRYPTO_MINING_TERMS = (
+    "mining", "mine", "mined", "mine crypto", "crypto mining", "mining crypto", "miner",
+    "minage", "miner de", "تعدين", "تعدين العملات",
+)
+_CRYPTO_HOLDING_TERMS = (
+    "hold", "holding", "detenir", "detention", "keep crypto", "keep bitcoin",
+    "store bitcoin", "store crypto", "conservation",
+    "حيازه", "احتفاظ", "الاحتفاظ", "يحتفظ", "نحتفظ", "احتفظ", "خزن",
+)
+_CRYPTO_TRADING_TERMS = (
+    "trade", "trading", "buy", "sell", "buying", "selling", "buy bitcoin", "sell bitcoin",
+    "buy crypto", "sell crypto", "buy virtual", "sell virtual", "invest", "investing",
+    "exchange", "echanger", "negocier", "acheter", "vendre", "investir",
+    "تداول", "شراء", "بيع", "استثمار", "اتجار", "متاجره",
+)
+_CRYPTO_PAYMENT_TERMS = (
+    "pay", "payment", "payments", "accept", "accepting", "bitcoin", "crypto payment",
+    "wallet", "payer", "paiement", "paiements", "accepter",
+    "ادفع", "الدفع", "مدفوعات", "قبول", "نقبل", "اقبل", "بيتكوين", "محفظه",
+)
+_WITHOUT_TERMS = ("without", "with no", "sans", "دون", "بدون", "بلا", "بغير", "من غير")
+_OPTIONAL_TERMS = (
+    "optional", "optionnel", "optionnels", "optionnelle", "facultatif", "facultative",
+    "not mandatory", "not required", "pas obligatoire", "pas obligatoires",
+    "non obligatoire", "اختياري", "اختياريه", "غير الزامي", "ماشي لازم", "ماشي الزامي",
+    "ليس الزاميا",
+)
+_NEED_TERMS = (
+    "احتاج", "نحتاج", "تحتاج", "يحتاج", "هل يجب", "يجب", "هل علي", "لازم",
+    "الزامي", "اجباري", "ضروري", "هل من الضروري",
+)
+_PERMISSION_TERMS = (
+    "هل يمكنني", "هل يمكن", "هل استطيع", "هل نستطيع", "واش نقدر", "نقدر",
+    "هل مسموح", "مسموح", "واش ممكن",
+)
 _CRYPTO_TERMS = (
     "crypto", "cryptocurrenc*", "bitcoin*", "virtual asset*", "virtual currenc*",
     "digital asset*", "digital currenc*", "crypto asset*", "crypto-asset*",
@@ -1710,9 +1924,12 @@ _CRYPTO_TERMS = (
 _ECOMMERCE_TERMS = (
     "e-commerce", "ecommerce", "18-05", ".dz", "com.dz", "online sale", "sell online",
     "selling online", "local hosting", "cnrc", "delivery", "website", "marketplace",
-    "online shop", "domain", "domaine", "vente en ligne", "vendre en ligne", "hebergement",
-    "heberger", "livraison", "boutique", "تجاره الكترونيه", "تجاره", "توصيل",
-    "متجر", "نطاق", "بيع", "اونلاين", "موقع الكتروني", "موقع بيع", "استضافه الموقع",
+    "online shop", "domain", "domaine", "vente en ligne", "vendre en ligne",
+    "livraison", "boutique", "تجاره الكترونيه", "التجاره الالكترونيه",
+    "تجاره عبر الانترنت", "التجاره عبر الانترنت", "بيع عبر الانترنت",
+    "البيع عبر الانترنت", "بيع على الانترنت", "البيع على الانترنت",
+    "بيع اونلاين", "البيع اونلاين", "توصيل",
+    "متجر", "نطاق", "اونلاين", "موقع الكتروني", "موقع بيع", "استضافه الموقع",
 )
 _STARTUP_TERMS = (
     "label", "startup.dz", "20-254", "علامه", "وسم", "موسسه ناشئه",
@@ -1763,10 +1980,12 @@ _TOPIC_ORDER = (
     "data_declare",
     "data_protect",
     "data_dpo",
+    "hosting_contract",
     "data_transfer",
     "data_retention",
     "data_marketing",
     "data_deletion",
+    "data_access",
     "data_call_recording",
     "data_penalty_declare",
     "data_penalty_consent",
@@ -1796,10 +2015,12 @@ ROUTING_TOPIC_LABELS: dict[str, str] = {
     "data_declare": "declaration or authorization to the ANPDP (Law 18-07 Arts. 12-13)",
     "data_protect": "security and confidentiality of personal data (Law 18-07 Art. 38)",
     "data_dpo": "DPO, processing register and operations log (Law 25-11 Arts. 41 bis+)",
+    "hosting_contract": "hosting/processor contract, processor guarantees and security instructions (Law 18-07 Arts. 38-39, 65)",
     "data_transfer": "cross-border data transfer, foreign hosting/cloud/API or Google Analytics (Law 18-07 Arts. 44-45)",
     "data_retention": "data retention duration and duties (no fixed period)",
     "data_marketing": "marketing, commercial prospecting, SMS consent and objection (Art. 36)",
     "data_deletion": "customer/account deletion, erasure or rectification requests (Arts. 35, 36, 7)",
+    "data_access": "right of access, copy of personal data, origin and recipients (Law 18-07 Art. 34)",
     "data_call_recording": "recording phone calls with clients, consent and informing the caller (Arts. 7, 32)",
     "data_penalty_declare": "penalty for processing without declaration/authorization (Art. 56)",
     "data_penalty_consent": "penalty for processing without consent (Art. 55)",
@@ -1832,6 +2053,19 @@ _TOPIC_ALIASES: dict[str, str] = {
     "right_to_erasure": "data_deletion",
     "delete_account": "data_deletion",
     "account_deletion": "data_deletion",
+    "data_access_rights": "data_access",
+    "access_rights": "data_access",
+    "right_of_access": "data_access",
+    "access_request": "data_access",
+    "subject_access_request": "data_access",
+    "copy_of_data": "data_access",
+    "processor": "hosting_contract",
+    "processor_contract": "hosting_contract",
+    "hosting": "hosting_contract",
+    "hosting_provider": "hosting_contract",
+    "contract_with_hosting": "hosting_contract",
+    "data_processing_agreement": "hosting_contract",
+    "dpa": "hosting_contract",
     "call_recording": "data_call_recording",
     "recording_calls": "data_call_recording",
     "recording_phone_calls": "data_call_recording",
@@ -2015,6 +2249,130 @@ def _data_penalty_topic(query: str) -> str:
     return "data_penalty_declare"
 
 
+_POLARITY_PREFIXES = {
+    "yes": {"en": "Yes.", "fr": "Oui.", "ar": "نعم."},
+    "no": {"en": "No.", "fr": "Non.", "ar": "لا."},
+}
+_NEED_LATIN_RE = re.compile(
+    r"\b(?:do|does)\s+(?:i|we|my|our|a|an|the|this|that|\w+)\s+"
+    r"(?:need|have\s+to|require)\b"
+    r"|\bmust\s+(?:i|we)\b"
+    r"|(?:^|[?:]\s*)(?:is|are)\s+(?:it|this|that|a|an|the|my|our|\w+)\b"
+    r"[^?]{0,80}\b(?:required|mandatory|obligatory|needed|compulsory)\b"
+    r"|\bai-je\s+besoin\b|\bavons-nous\s+besoin\b|\bdois-je\b|\bdevons-nous\b"
+    r"|\best-ce\s+que\s+(?:je|nous|on)\s+dois\b|\bfaut-il\b"
+    r"|\b(?:est-ce\s+)?(?:que\s+)?(?:c'est\s+)?"
+    r"(?:obligatoire|obligatoires|requis|requise|necessaire)\b"
+)
+_PERMISSION_LATIN_RE = re.compile(
+    r"\bcan\s+(?:i|we|my|our|a|an|the|this|that|\w+)\b"
+    r"|\bmay\s+(?:i|we)\b"
+    r"|\ballowed\s+to\b|\bam\s+i\s+allowed\b|\bis\s+it\s+allowed\b|\bis\s+it\s+legal\b"
+    r"|\bpuis-je\b|\bpouvons-nous\b|\bpeut-on\b|\bpeut-elle\b|\bpeuvent-ils\b"
+    r"|\best-ce\s+que\s+(?:je|on|nous)\s+(?:peux|peut|pouvons)\b"
+    r"|\b(?:mon|ma|mes|notre|nos|un|une|le|la|les)\s+\w+\s+(?:peut|peuvent)\b"
+    r"|\bje\s+peux\b|\bai-je\s+le\s+droit\b|\best-ce\s+autorise\b|\best-ce\s+permis\b"
+)
+_SAS_LABEL_DIRECT = _tri(
+    "You need the Startup label first: Law 22-09 reserves the SAS/SPAS/SPASU form for companies "
+    "holding the Startup label, with notarized bylaws and freely set share capital.",
+    "Vous devez d'abord obtenir le label Startup : la loi 22-09 réserve la forme SAS/SPAS/SPASU aux "
+    "sociétés titulaires du label Startup, avec des statuts notariés et un capital librement fixé.",
+    "تحتاج أولاً إلى علامة Startup: القانون رقم 22-09 يحصر شكل SAS/SPAS/SPASU في الشركات الحاصلة "
+    "على علامة Startup، بقانون أساسي موثق ورأس مال يحدد بحرية.",
+)
+_LABEL_REQUIREMENT_TERMS = ("label", "labels", "labelled", "labeled", "علامه", "العلامه")
+
+
+def classify_question_direction(query: str) -> str:
+    """Classify the yes/no direction asked by the question, if any."""
+    q = normalize_arabic_and_latin(query or "")
+    if not q:
+        return "unclear"
+    if _has_any(q, _WITHOUT_TERMS):
+        return "without"
+    if _has_any(q, _OPTIONAL_TERMS):
+        return "optional"
+    if _has_any(q, _NEED_TERMS) or _NEED_LATIN_RE.search(q):
+        return "need"
+    if _has_any(q, _PERMISSION_TERMS) or _PERMISSION_LATIN_RE.search(q):
+        return "permission"
+    return "unclear"
+
+
+def _sas_label_requirement(query: str) -> bool:
+    q = normalize_arabic_and_latin(query or "")
+    sas_match = _SAS_RE.search(q)
+    if not sas_match:
+        return False
+    label_positions = [
+        m.start()
+        for term in _LABEL_REQUIREMENT_TERMS
+        for m in re.finditer(_term_pattern(term), q)
+    ]
+    return bool(label_positions) and min(label_positions) < sas_match.start()
+
+
+def _crypto_category(query: str) -> str:
+    q = normalize_arabic_and_latin(query or "")
+    if _has_any(q, _CRYPTO_EXCHANGE_TERMS):
+        return "exchange"
+    if _has_any(q, _CRYPTO_MINING_TERMS):
+        return "mining"
+    if _has_any(q, _CRYPTO_HOLDING_TERMS):
+        return "holding"
+    if _has_any(q, _CRYPTO_TRADING_TERMS):
+        return "trading"
+    if _has_any(q, _CRYPTO_PAYMENT_TERMS):
+        return "payments"
+    return "generic"
+
+
+def direct_text_for_query(duty: Duty, lang: str, query: str = "") -> str:
+    """Return the duty's direct line, tailoring crypto text to the question."""
+    key = "ar" if lang == "ary-dz" else lang
+    if key not in ("en", "fr", "ar"):
+        key = "en"
+    if duty.topic == "crypto":
+        category = _crypto_category(query)
+        return f"{_CRYPTO_BASE[key]}{_CRYPTO_TAILS[category][key]}"
+    if duty.topic == "sas":
+        if classify_question_direction(query) == "need" and _sas_label_requirement(query):
+            return _SAS_LABEL_DIRECT[key]
+    return duty.direct_text(lang)
+
+
+def answer_polarity_prefix(duties: list[Duty], lang: str, query: str = "") -> str:
+    """Return a localized Yes/No prefix only when the question asks it clearly."""
+    direction = classify_question_direction(query)
+    if direction == "unclear" or not duties:
+        return ""
+    polarities = {d.polarity for d in duties if d.polarity}
+    if not polarities:
+        return ""
+    choice = ""
+    if "prohibited" in polarities:
+        choice = "no"
+    elif "restricted" in polarities:
+        if direction == "need":
+            if _sas_label_requirement(query):
+                choice = "yes"
+            elif any(d.topic == "sas" for d in duties):
+                choice = "no"
+        elif direction in ("permission", "without", "optional"):
+            choice = "no"
+    else:
+        if direction in ("without", "optional"):
+            choice = "no"
+        elif direction == "need":
+            choice = "yes"
+    if not choice:
+        return ""
+    key = "ar" if lang in ("ar", "ary-dz") else lang
+    mapping = _POLARITY_PREFIXES[choice]
+    return mapping.get(key, mapping["en"])
+
+
 def _data_topic(query: str) -> str:
     """Pick the most specific lawful-data obligation topic for a non-penalty question."""
     if _has_any(query, _DELETION_TERMS):
@@ -2023,6 +2381,8 @@ def _data_topic(query: str) -> str:
         return "data_call_recording"
     if _has_any(query, _TRANSFER_TERMS):
         return "data_transfer"
+    if _has_any(query, _DATA_ACCESS_TERMS):
+        return "data_access"
     if _has_retention_intent(query):
         return "data_retention"
     if _has_any(query, _MARKETING_TERMS):
@@ -2053,6 +2413,8 @@ def detect_topics(query: str) -> list[str]:
     transfer_signal = _has_any(q, _TRANSFER_TERMS)
     marketing_signal = _has_any(q, _MARKETING_TERMS)
     dpo_signal = _has_any(q, _DPO_TERMS)
+    access_signal = _has_any(q, _DATA_ACCESS_TERMS)
+    hosting_contract_signal = _has_any(q, _HOSTING_CONTRACT_TERMS)
     retention_data = _has_retention_intent(q)
     data_signal = (
         _has_any(q, _DATA_TERMS)
@@ -2062,11 +2424,18 @@ def detect_topics(query: str) -> list[str]:
         or transfer_signal
         or deletion_signal
         or call_signal
+        or access_signal
     )
     if (
         _PENALTY_INTENT_RE.search(q)
         and data_signal
-        and not (crypto_signal or deletion_signal or call_signal)
+        and not (
+            crypto_signal
+            or deletion_signal
+            or call_signal
+            or access_signal
+            or hosting_contract_signal
+        )
     ):
         return [_data_penalty_topic(q)]
 
@@ -2094,6 +2463,8 @@ def detect_topics(query: str) -> list[str]:
         add("ecommerce")
     if _has_any(q, _AUTO_TERMS):
         add("auto_entrepreneur")
+    if hosting_contract_signal and not transfer_signal:
+        add("hosting_contract")
 
     # Explicit data sub-topics dispatch before the general data_db fallback and
     # before penalty routing so deletion/call-recording/crypto questions keep
@@ -2104,7 +2475,15 @@ def detect_topics(query: str) -> list[str]:
         add("data_call_recording")
     if transfer_signal:
         add("data_transfer")
-    if data_signal and not (deletion_signal or call_signal or transfer_signal):
+    if access_signal and not (transfer_signal or deletion_signal):
+        add("data_access")
+    if data_signal and not (
+        deletion_signal
+        or call_signal
+        or transfer_signal
+        or access_signal
+        or hosting_contract_signal
+    ):
         add(_data_topic(q))
 
     if not topics and _has_any(q, _TAX_TERMS):
