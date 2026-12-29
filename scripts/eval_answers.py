@@ -90,8 +90,6 @@ def _art_ref(number: str) -> re.Pattern[str]:
 # normalized line (``_content_norm``) or a plain substring normalized the same way.
 # Plain non-key expectations (legacy phrase lists) keep the old substring behavior.
 CONCEPTS: dict[str, str | re.Pattern[str]] = {
-    "affirmative": _rx(r"(?<!\w)(?:yes|oui|نعم)(?!\w)"),
-    "negative": _rx(r"(?<!\w)(?:no|non|لا)(?!\w)"),
     "conditional": _rx(
         r"\bdepends?\b|\bdepend\b|depend(?:re)? (?:de|du|des)|il depend|it depends|"
         r"conditional|يتوقف|يعتمد|رهن|حسب الشروط|فقط اذا|only if|uniquement si"

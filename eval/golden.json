@@ -83,7 +83,6 @@
         "18-05"
       ],
       "expect_direct": [
-        "affirmative",
         "cnrc",
         "com_dz",
         "hosted_algeria",
@@ -161,7 +160,6 @@
         "18-07"
       ],
       "expect_direct": [
-        "affirmative",
         "anpdp",
         "art1213_ref",
         "law_18_07_ref"
@@ -330,7 +328,6 @@
         "18-07"
       ],
       "expect_direct": [
-        "affirmative",
         "anpdp",
         "art1213_ref",
         "law_18_07_ref"
@@ -375,7 +372,6 @@
         "18-05"
       ],
       "expect_direct": [
-        "affirmative",
         "cnrc",
         "com_dz",
         "hosted_algeria",
@@ -432,7 +428,6 @@
         "18-07"
       ],
       "expect_direct": [
-        "affirmative",
         "anpdp",
         "art1213_ref",
         "law_18_07_ref"
@@ -519,7 +514,6 @@
         "18-05"
       ],
       "expect_direct": [
-        "negative",
         "sas_not_direct",
         "foreign_cloud",
         "anpdp",
@@ -1046,7 +1040,6 @@
         "25-11"
       ],
       "expect_direct": [
-        "affirmative",
         "duty_dpo",
         "anpdp",
         "art41bis_ref",
@@ -1087,7 +1080,6 @@
         "25-11"
       ],
       "expect_direct": [
-        "affirmative",
         "duty_dpo",
         "anpdp",
         "art41bis_ref",
@@ -1128,7 +1120,6 @@
         "25-11"
       ],
       "expect_direct": [
-        "affirmative",
         "duty_dpo",
         "anpdp",
         "art41bis_ref",
@@ -1169,7 +1160,6 @@
         "25-11"
       ],
       "expect_direct": [
-        "affirmative",
         "duty_dpo",
         "anpdp",
         "art41bis_ref",
@@ -1211,7 +1201,6 @@
         "25-11"
       ],
       "expect_direct": [
-        "affirmative",
         "anpdp",
         "art1213_ref",
         "law_18_07_ref"
@@ -1257,7 +1246,6 @@
         "25-11"
       ],
       "expect_direct": [
-        "affirmative",
         "anpdp",
         "art1213_ref",
         "law_18_07_ref"
@@ -1303,7 +1291,6 @@
         "25-11"
       ],
       "expect_direct": [
-        "affirmative",
         "anpdp",
         "art1213_ref",
         "law_18_07_ref"
@@ -1349,7 +1336,6 @@
         "25-11"
       ],
       "expect_direct": [
-        "affirmative",
         "anpdp",
         "art1213_ref",
         "law_18_07_ref"

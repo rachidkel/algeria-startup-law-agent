@@ -45,6 +45,7 @@ from src.obligations import (
     ROUTING_TOPICS,
     TOPIC_DESCRIPTIONS,
     TOPIC_DUTIES,
+    detect_topics,
     duties_for_topics,
     parse_topic_choice,
 )
@@ -194,6 +195,19 @@ def _assert_valid_four_line(answer: str, lang: str, label: str) -> None:
 def _first_line_body(answer: str) -> str:
     line = answer_lines(answer)[0]
     return line.split(":**", 1)[1].strip() if ":**" in line else line
+
+
+_LEADING_YES_NO_RE = re.compile(
+    r"^(?:yes|no|oui|non|نعم|لا)\s*(?:[.,;:!?،؛]|$)", re.IGNORECASE
+)
+
+
+def _assert_no_leading_yes_no(answer: str, label: str) -> None:
+    """Answers must start with the rule itself, never an automatic Yes/No guess."""
+    body = _first_line_body(answer)
+    assert not _LEADING_YES_NO_RE.match(body), (
+        f"{label}: answer must start with the rule, not Yes/No: {body!r}"
+    )
 
 
 # The five required beta questions and their semantic/forbidden checks. Tests assert
@@ -1050,80 +1064,163 @@ def test_five_required_questions_offline_meaning_and_forbidden_content(
         _assert_valid_four_line(res.answer, res.language, label)
         _assert_meaning(res.answer, item["required"], label)
         _assert_forbidden(res.answer, item["forbidden"], label)
+        _assert_no_leading_yes_no(res.answer, label)
 
         if item["id"] == "call-recording":
-            first_line = answer_lines(res.answer)[0]
-            assert not re.match(
-                r"^\*\*From your question:\*\*\s*yes\b", first_line, re.IGNORECASE
-            ), res.answer
             assert not re.search(r"\byes\b", content_norm(res.answer)), res.answer
         if item["id"] == "crypto":
-            first_line = answer_lines(res.answer)[0]
-            assert re.match(
-                r"^\*\*From your question:\*\*\s*no\b", first_line, re.IGNORECASE
-            ), res.answer
             assert any("25-10" in citation for citation in res.citations)
             assert any("joradp" in portal for portal in res.portals)
         if item["id"] in ("firebase", "google-analytics-ar"):
             assert any("18-07" in citation for citation in res.citations), label
 
 
-def test_polarity_follows_question_direction_in_all_languages(
+def test_answers_start_with_rule_and_never_leading_yes_no_in_all_languages(
     offline_agent: StartupLawAgent,
 ) -> None:
-    yes = {"en": "Yes", "fr": "Oui", "ar": "نعم", "ary-dz": "نعم"}
-    no = {"en": "No", "fr": "Non", "ar": "لا", "ary-dz": "لا"}
-    all_markers = tuple(dict.fromkeys([*yes.values(), *no.values()]))
     cases = (
-        # "Can I X without Y?" -> No, including the reported e-commerce question.
-        ("en", "Can I sell online without a commercial register?", "no"),
-        ("fr", "Puis-je vendre en ligne sans registre de commerce ?", "no"),
-        ("ar", "هل يمكنني البيع عبر الإنترنت دون سجل تجاري؟", "no"),
-        ("ary-dz", "واش نقدر نبيع أونلاين بلا سجل تجاري؟", "no"),
-        # "Do I need Y?" / "Ai-je besoin..." / "هل أحتاج" / "واش نحتاج" -> Yes.
-        ("en", "Do I need a contract with my hosting company?", "yes"),
-        ("fr", "Ai-je besoin d'un contrat avec ma société d'hébergement ?", "yes"),
-        ("ar", "هل أحتاج إلى عقد مع شركة الاستضافة؟", "yes"),
-        ("ary-dz", "واش نحتاج عقد مع شركة الاستضافة؟", "yes"),
-        ("en", "Do I need CNRC registration to sell online?", "yes"),
-        ("fr", "Ai-je besoin d'une immatriculation CNRC pour vendre en ligne ?", "yes"),
-        ("ar", "هل أحتاج إلى سجل تجاري للبيع عبر الإنترنت؟", "yes"),
-        ("ary-dz", "واش نحتاج سجل تجاري باش نبيع أونلاين؟", "yes"),
-        # "Is Y optional?" -> No.
-        ("en", "Is a DPO optional in Algeria?", "no"),
-        ("fr", "Le DPO est-il optionnel ?", "no"),
-        ("ar", "هل مندوب حماية المعطيات اختياري؟", "no"),
-        ("ary-dz", "واش مندوب حماية المعطيات اختياري؟", "no"),
-        # "Can I use X without Y?" for a hosting/processor contract -> No.
-        ("en", "Can I use a hosting company without a contract?", "no"),
-        ("fr", "Puis-je utiliser une société d'hébergement sans contrat ?", "no"),
-        ("ar", "هل يمكنني استخدام شركة استضافة دون عقد؟", "no"),
-        ("ary-dz", "واش نقدر نستعمل شركة الاستضافة بلا عقد؟", "no"),
-        # Unclear direction (a statement/access request) -> rule first, no Yes/No.
-        ("en", "A user wants a copy of everything we know about him", "unclear"),
-        ("fr", "Un utilisateur veut une copie de tout ce que nous savons sur lui", "unclear"),
-        ("ar", "يريد مستخدم نسخة من كل ما نعرفه عنه", "unclear"),
-        ("ary-dz", "مستخدم باغي نسخة من كل شي نعرفوه عليه", "unclear"),
+        # Reported "sell online without registering" phrasings.
+        ("en", "Is it illegal to sell online without registering?"),
+        ("en", "Can I sell online without a commercial register?"),
+        ("fr", "Puis-je vendre en ligne sans registre de commerce ?"),
+        ("ar", "هل يمكنني البيع عبر الإنترنت دون سجل تجاري؟"),
+        ("ary-dz", "واش نقدر نبيع أونلاين بلا سجل تجاري؟"),
+        ("ary-dz", "واش نقدر نبيع فالانترنت بلا سجل تجاري؟"),
+        # Reported hosting/processor contract phrasings.
+        ("en", "Do I need a contract with my hosting company?"),
+        ("en", "Do I need a contract with the company that hosts my data?"),
+        ("fr", "Ai-je besoin d'un contrat avec ma société d'hébergement ?"),
+        ("fr", "Ai-je besoin d'un contrat avec l'entreprise qui héberge mes données ?"),
+        ("ar", "هل أحتاج إلى عقد مع شركة الاستضافة؟"),
+        ("ar", "هل أحتاج إلى عقد مع الشركة التي تستضيف بياناتي؟"),
+        ("ary-dz", "واش نحتاج عقد مع شركة الاستضافة؟"),
+        ("ary-dz", "واش نحتاج عقد مع الشركة اللي تستضيف المعطيات؟"),
+        # Need / optional / without / permission phrasings.
+        ("en", "Do I need CNRC registration to sell online?"),
+        ("fr", "Ai-je besoin d'une immatriculation CNRC pour vendre en ligne ?"),
+        ("ar", "هل أحتاج إلى سجل تجاري للبيع عبر الإنترنت؟"),
+        ("ary-dz", "واش نحتاج سجل تجاري باش نبيع أونلاين؟"),
+        ("en", "Is a DPO optional in Algeria?"),
+        ("fr", "Le DPO est-il optionnel ?"),
+        ("ar", "هل مندوب حماية المعطيات اختياري؟"),
+        ("ary-dz", "واش مندوب حماية المعطيات اختياري؟"),
+        ("en", "Can I use a hosting company without a contract?"),
+        ("fr", "Puis-je utiliser une société d'hébergement sans contrat ?"),
+        ("ar", "هل يمكنني استخدام شركة استضافة دون عقد؟"),
+        ("ary-dz", "واش نقدر نستعمل شركة الاستضافة بلا عقد؟"),
+        # Consent questions in all four languages.
+        ("en", "Can I collect data without consent?"),
+        ("fr", "Puis-je collecter des données sans consentement ?"),
+        ("ar", "هل يمكنني جمع المعطيات دون موافقة؟"),
+        ("ary-dz", "واش نقدر نجمع المعطيات بلا موافقة؟"),
+        # Statements / access requests / crypto.
+        ("en", "A user wants a copy of everything we know about him"),
+        ("fr", "Un utilisateur veut une copie de tout ce que nous savons sur lui"),
+        ("ar", "يريد مستخدم نسخة من كل ما نعرفه عنه"),
+        ("ary-dz", "مستخدم باغي نسخة من كل شي نعرفوه عليه"),
+        ("en", "Can I open a crypto exchange startup?"),
+        ("en", "Can my app accept Bitcoin?"),
     )
-    for lang, question, expected in cases:
+    for lang, question in cases:
         res = offline_agent.ask(question, history=[])
         assert res.language == lang, question
         _assert_valid_four_line(res.answer, lang, question)
-        body = _first_line_body(res.answer)
-        if expected == "unclear":
-            assert not any(
-                body.startswith(f"{marker}.") or body.startswith(f"{marker} ")
-                for marker in all_markers
-            ), f"{question}: unexpected leading Yes/No in {body!r}"
-        else:
-            marker = yes[lang] if expected == "yes" else no[lang]
-            assert body.startswith(f"{marker}.") or body.startswith(f"{marker} "), (
-                f"{question}: expected leading {marker}, got {body!r}"
-            )
-            opposite = no[lang] if expected == "yes" else yes[lang]
-            assert not (
-                body.startswith(f"{opposite}.") or body.startswith(f"{opposite} ")
-            ), f"{question}: unexpected opposite leading {opposite} in {body!r}"
+        _assert_no_leading_yes_no(res.answer, question)
+
+
+def test_reported_routing_failures_answer_with_specific_rule_first_topics(
+    offline_agent: StartupLawAgent,
+) -> None:
+    illegal_q = "Is it illegal to sell online without registering?"
+    illegal = offline_agent.ask(illegal_q, history=[])
+    assert illegal.language == "en" and illegal.refused is False
+    _assert_valid_four_line(illegal.answer, "en", illegal_q)
+    _assert_no_leading_yes_no(illegal.answer, illegal_q)
+    assert detect_topics(illegal_q) == ["ecommerce"]
+    illegal_body = _first_line_body(illegal.answer)
+    assert illegal_body.startswith("Selling online in Algeria requires registration"), illegal_body
+    assert "CNRC" in illegal_body and "18-05" in illegal_body, illegal_body
+
+    hosting_q = "Do I need a contract with the company that hosts my data?"
+    hosting = offline_agent.ask(hosting_q, history=[])
+    assert hosting.language == "en"
+    _assert_valid_four_line(hosting.answer, "en", hosting_q)
+    _assert_no_leading_yes_no(hosting.answer, hosting_q)
+    assert detect_topics(hosting_q) == ["hosting_contract"]
+    hosting_body = _first_line_body(hosting.answer)
+    assert "Art. 39" in hosting_body and "18-07" in hosting_body, hosting_body
+    assert "declare the customer database" not in hosting.answer.lower(), hosting.answer
+    assert any("18-07 Art. 39" in item for item in hosting.matched_articles), (
+        hosting.matched_articles
+    )
+
+    darija_q = "واش نقدر نبيع فالانترنت بلا سجل تجاري؟"
+    darija = offline_agent.ask(darija_q, history=[])
+    assert darija.language == "ary-dz"
+    _assert_valid_four_line(darija.answer, "ary-dz", darija_q)
+    _assert_no_leading_yes_no(darija.answer, darija_q)
+    assert detect_topics(darija_q) == ["ecommerce"]
+    darija_body = _first_line_body(darija.answer)
+    assert "18-05" in darija_body and "CNRC" in darija_body, darija_body
+    assert "15-20" not in darija.answer, darija.answer
+    assert any("18-05 Art. 8" in item for item in darija.matched_articles), (
+        darija.matched_articles
+    )
+
+    consent_q = "Can I collect data without consent?"
+    consent = offline_agent.ask(consent_q, history=[])
+    assert consent.language == "en"
+    _assert_valid_four_line(consent.answer, "en", consent_q)
+    _assert_no_leading_yes_no(consent.answer, consent_q)
+    assert detect_topics(consent_q) == ["data_consent"]
+    consent_body = _first_line_body(consent.answer)
+    assert "explicit consent" in consent_body.lower(), consent_body
+    assert "Art. 7" in consent_body and "exception" in consent_body.lower(), consent_body
+    assert "55" in consent.answer and any(
+        "18-07 Art. 55" in item for item in consent.matched_articles
+    ), consent.matched_articles
+
+
+def test_consent_answers_state_requirement_and_article_7_exception_in_all_languages(
+    offline_agent: StartupLawAgent,
+) -> None:
+    cases = (
+        (
+            "en",
+            "Can I collect data without consent?",
+            (("consent",), ("art. 7", "article 7"), ("exception",), ("18-07",), ("withdraw",)),
+        ),
+        (
+            "fr",
+            "Puis-je collecter des données sans consentement ?",
+            (("consentement",), ("art. 7",), ("exception",), ("18-07",), ("retir",)),
+        ),
+        (
+            "ar",
+            "هل يمكنني جمع المعطيات دون موافقة؟",
+            (("موافقة",), ("المادة 7",), ("استثناء",), ("18-07",), ("سحب",)),
+        ),
+        (
+            "ary-dz",
+            "واش نقدر نجمع المعطيات بلا موافقة؟",
+            (("موافقة",), ("المادة 7",), ("استثناء",), ("18-07",), ("سحب",)),
+        ),
+    )
+    for lang, question, required in cases:
+        res = offline_agent.ask(question, history=[])
+        assert res.language == lang, question
+        _assert_valid_four_line(res.answer, lang, question)
+        _assert_no_leading_yes_no(res.answer, question)
+        _assert_meaning(res.answer, list(required), question)
+        assert "55" in res.answer, res.answer
+        assert any("18-07 Art. 7" in item for item in res.matched_articles), (
+            question,
+            res.matched_articles,
+        )
+        assert any("18-07 Art. 55" in item for item in res.matched_articles), (
+            question,
+            res.matched_articles,
+        )
 
 
 def test_access_request_topic_cites_article_34_in_all_languages(
@@ -1139,6 +1236,7 @@ def test_access_request_topic_cites_article_34_in_all_languages(
         res = offline_agent.ask(question, history=[])
         assert res.language == lang, question
         _assert_valid_four_line(res.answer, lang, question)
+        _assert_no_leading_yes_no(res.answer, question)
         body = _first_line_body(res.answer)
         assert "34" in body and "18-07" in body, body
         assert copy_marker in body, body
@@ -1159,14 +1257,19 @@ def test_hosting_contract_topic_cites_article_39_in_all_languages(
 ) -> None:
     cases = (
         ("en", "Do I need a contract with my hosting company?"),
+        ("en", "Do I need a contract with the company that hosts my data?"),
         ("fr", "Ai-je besoin d'un contrat avec ma société d'hébergement ?"),
+        ("fr", "Ai-je besoin d'un contrat avec l'entreprise qui héberge mes données ?"),
         ("ar", "هل أحتاج إلى عقد مع شركة الاستضافة؟"),
+        ("ar", "هل أحتاج إلى عقد مع الشركة التي تستضيف بياناتي؟"),
         ("ary-dz", "واش نحتاج عقد مع شركة الاستضافة؟"),
+        ("ary-dz", "واش نحتاج عقد مع الشركة اللي تستضيف المعطيات؟"),
     )
     for lang, question in cases:
         res = offline_agent.ask(question, history=[])
         assert res.language == lang, question
         _assert_valid_four_line(res.answer, lang, question)
+        _assert_no_leading_yes_no(res.answer, question)
         body = _first_line_body(res.answer)
         assert "39" in body and "18-07" in body, body
         assert any("18-07 Art. 39" in item for item in res.matched_articles), (
@@ -1220,9 +1323,9 @@ def test_crypto_first_line_matches_question_instead_of_always_exchange(
         res = offline_agent.ask(question, history=[])
         assert res.language == lang, question
         _assert_valid_four_line(res.answer, lang, question)
+        _assert_no_leading_yes_no(res.answer, question)
         body = _first_line_body(res.answer)
         norm_body = content_norm(body)
-        assert "no" in norm_body.split()[0:1] or body.startswith(("No.", "Non.", "لا.")), body
         assert "25-10" in body, body
         assert "6 bis" in content_norm(body) or "6 مكرر" in content_norm(body), body
         norm_answer = content_norm(res.answer)
@@ -1242,7 +1345,9 @@ def test_generic_arabic_sale_question_stays_unknown(
     ):
         res = offline_agent.ask(question, history=[])
         assert res.language == lang, question
-        assert "لا" in res.answer and "18-05" not in res.answer, res.answer
+        assert detect_topics(question) == ["unknown"]
+        _assert_no_leading_yes_no(res.answer, question)
+        assert "18-05" not in res.answer, res.answer
         assert res.citations == () and res.portals == (), res.citations
         assert res.matched_articles == () and res.article_evidence == (), res.matched_articles
 
@@ -1340,17 +1445,9 @@ def test_five_required_questions_with_mocked_gemini_topic_choice(monkeypatch) ->
         _assert_valid_four_line(res.answer, res.language, label)
         _assert_meaning(res.answer, item["required"], label)
         _assert_forbidden(res.answer, item["forbidden"], label)
+        _assert_no_leading_yes_no(res.answer, label)
 
-        if item["id"] == "call-recording":
-            first_line = answer_lines(res.answer)[0]
-            assert not re.match(
-                r"^\*\*From your question:\*\*\s*yes\b", first_line, re.IGNORECASE
-            ), res.answer
         if item["id"] == "crypto":
-            first_line = answer_lines(res.answer)[0]
-            assert re.match(
-                r"^\*\*From your question:\*\*\s*no\b", first_line, re.IGNORECASE
-            ), res.answer
             assert any("25-10" in citation for citation in res.citations)
         if item["id"] in ("firebase", "google-analytics-ar"):
             assert any("18-07" in citation for citation in res.citations), label

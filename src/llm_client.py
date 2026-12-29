@@ -23,7 +23,6 @@ from .obligations import (
     ROUTING_TOPICS,
     TOPIC_DESCRIPTIONS,
     TOPIC_DUTIES,
-    answer_polarity_prefix,
     direct_text_for_query,
     duties_for_topics,
     parse_topic_choice,
@@ -1004,8 +1003,8 @@ def _answer_from_duties(lang: str, duties: list[Duty] | None, query: str = "") -
     This is the single answer builder for offline routing and for live Gemini topic
     selection: the model only chooses topic ids, while obligations, consequences and
     sources always come from the curated article-backed duty records. ``query`` is
-    used only to choose a question-appropriate direct wording and, when the question
-    clearly asks a yes/no question, a localized leading Yes/No.
+    used only to choose a question-appropriate direct wording; answers always start
+    with the rule itself and never prepend an automatic Yes/No guess.
     """
     ans_hdr, ref_hdr = _TEMPLATE_HEADERS[lang]
     must_hdr, if_hdr = _DUTY_HEADERS[lang]
@@ -1021,9 +1020,6 @@ def _answer_from_duties(lang: str, duties: list[Duty] | None, query: str = "") -
     refs = [d.refs_text(lang) for d in duties]
 
     direct_text = _join_directs(directs, is_ar) or TOPIC_DUTIES["unknown"].direct_text(lang)
-    prefix = answer_polarity_prefix(duties, lang, query)
-    if prefix and direct_text:
-        direct_text = f"{prefix} {direct_text}"
     must_text = _join_unique(musts, " ") or TOPIC_DUTIES["unknown"].text(lang)[0]
     if_text = _join_unique(if_nots, " ") or TOPIC_DUTIES["unknown"].text(lang)[1]
     refs_text = _join_unique(refs, " | ") or TOPIC_DUTIES["unknown"].refs_text(lang)
