@@ -15,6 +15,15 @@ from threading import Lock
 from .agent import AgentResponse, StartupLawAgent
 from .config import BASE_DIR, Settings
 from .office_ui import OFFICE_PAGE
+from .startup_check import (
+    CheckError,
+    MAX_ANSWER_CHARS,
+    MAX_DESCRIPTION_CHARS,
+    handle_check_answer,
+    new_check_state,
+    start_check,
+)
+from .startup_i18n import LANGS
 
 HTML_PAGE = r"""<!DOCTYPE html>
 <html lang="en">
@@ -182,6 +191,88 @@ HTML_PAGE = r"""<!DOCTYPE html>
   button.send { background: var(--accent); color: #052e16; border-color: var(--accent); }
   button.reset { background: var(--panel); color: var(--muted); }
   button:disabled { opacity: .55; cursor: not-allowed; }
+  .check-panel {
+    display: flex; flex-direction: column; gap: 10px; padding: 16px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    margin-bottom: 12px;
+  }
+  .check-panel[hidden], .check-panel [hidden] { display: none !important; }
+  .check-panel[dir="rtl"] { text-align: right; }
+  .check-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+  .check-head h2 { margin: 0; font-size: 1.05rem; }
+  .check-intro { margin: 5px 0 0; color: var(--muted); font-size: 0.86rem; line-height: 1.5; }
+  .check-privacy { margin: 0; font-size: 0.78rem; color: var(--amber); line-height: 1.5; }
+  .check-start { display: flex; flex-direction: column; gap: 8px; }
+  .check-panel textarea, .check-panel input[type="text"] {
+    width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--panel-2); color: var(--text); font-family: inherit; font-size: 0.9rem;
+  }
+  .check-panel textarea { resize: vertical; min-height: 76px; }
+  .check-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .check-panel .send, .check-panel .toggle-btn { padding: 8px 13px; font-size: 0.85rem; }
+  .check-panel .send { border-radius: 10px; }
+  .check-status { font-size: 0.8rem; color: var(--muted); }
+  .check-question {
+    padding: 12px; border-radius: 12px; background: var(--panel-2);
+    border: 1px solid var(--border); display: flex; flex-direction: column; gap: 9px;
+  }
+  .check-qmeta { margin: 0; font-size: 0.76rem; color: var(--muted); }
+  .check-qtext { margin: 0; font-size: 1rem; font-weight: 600; line-height: 1.45; }
+  .check-options { display: flex; flex-wrap: wrap; gap: 8px; }
+  .check-option {
+    background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 12px; font-size: 0.85rem; cursor: pointer;
+    font-family: inherit; text-align: start;
+  }
+  .check-option:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+  .check-answer-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .check-answer-row input { flex: 1; min-width: 170px; }
+  .check-steps-wrap {
+    padding: 10px 12px; border-radius: 10px;
+    background: rgba(96, 165, 250, 0.06); border: 1px solid rgba(96, 165, 250, 0.2);
+  }
+  .check-steps-wrap h3 { margin: 0 0 6px; font-size: 0.82rem; color: var(--blue); }
+  .check-steps {
+    margin: 0; padding-inline-start: 20px; font-size: 0.82rem; color: var(--muted);
+    line-height: 1.55; display: flex; flex-direction: column; gap: 3px;
+  }
+  .check-steps li::marker { color: var(--blue); }
+  .check-result {
+    padding: 12px; border-radius: 10px; background: var(--panel-2);
+    border: 1px solid var(--border); font-size: 0.9rem; line-height: 1.55; white-space: pre-wrap;
+  }
+  .check-result.refused { border-color: rgba(251, 191, 36, 0.4); }
+  .check-checklist { display: flex; flex-direction: column; gap: 12px; }
+  .check-badge {
+    align-self: flex-start; font-size: 0.76rem; font-weight: 600; padding: 4px 10px;
+    border-radius: 999px; background: rgba(251, 191, 36, 0.1); color: var(--amber);
+    border: 1px solid rgba(251, 191, 36, 0.35);
+  }
+  .check-facts {
+    padding: 9px 12px; border-radius: 10px; background: var(--panel-2);
+    border: 1px solid var(--border); font-size: 0.84rem;
+  }
+  .check-facts summary { cursor: pointer; font-weight: 600; color: var(--blue); }
+  .check-facts ul { margin: 8px 0 0; padding-inline-start: 20px; line-height: 1.6; }
+  .check-section { display: flex; flex-direction: column; gap: 8px; }
+  .check-section > h3 { margin: 0; font-size: 0.92rem; }
+  .check-section-applies > h3 { color: var(--accent); }
+  .check-section-may_apply > h3 { color: var(--amber); }
+  .check-section-not_covered > h3 { color: var(--muted); }
+  .check-item {
+    padding: 12px; border-radius: 11px; background: var(--panel-2);
+    border: 1px solid var(--border); border-inline-start: 3px solid var(--border);
+  }
+  .check-item-applies { border-inline-start-color: var(--accent); }
+  .check-item-may_apply { border-inline-start-color: var(--amber); }
+  .check-item-not_covered { border-inline-start-color: var(--muted); }
+  .check-item h4 { margin: 0 0 6px; font-size: 0.95rem; }
+  .check-field { margin: 5px 0; font-size: 0.86rem; line-height: 1.55; }
+  .check-field strong { color: var(--text); }
+  .check-field span { color: var(--muted); }
+  .check-src-list { margin: 4px 0 0; padding-inline-start: 18px; color: var(--muted); font-size: 0.8rem; line-height: 1.5; }
+  .check-panel a { color: var(--blue); }
+  .check-disclaimer { margin: 0; font-size: 0.78rem; color: var(--muted); line-height: 1.5; }
   @media (max-width: 640px) {
     .app { padding: 10px 8px; }
     header { padding: 12px; }
@@ -189,6 +280,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
     form#form { flex-wrap: wrap; }
     form#form textarea { flex: 1 1 100%; height: 48px; }
     button.send, button.reset { padding: 10px 14px; }
+    .check-panel { padding: 12px; }
+    .check-panel .send, .check-panel .toggle-btn { padding: 9px 12px; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -211,11 +304,56 @@ HTML_PAGE = r"""<!DOCTYPE html>
     </div>
     <div class="header-right">
       <a class="toggle-btn" href="/office">Open 3D Office</a>
+      <button class="toggle-btn" id="checkToggle" type="button" aria-expanded="false" aria-controls="checkPanel">Check my startup</button>
       <button class="toggle-btn" id="toggleIngest" type="button" aria-expanded="false" aria-controls="ingestPanel">+ Add Arabic Data</button>
       <span class="beta-badge" id="betaBadge" lang="en">Beta - not legal advice</span>
       <span class="badge" id="modeBadge" role="status" aria-live="polite">Ready</span>
     </div>
   </header>
+
+  <section class="check-panel" id="checkPanel" hidden aria-labelledby="checkTitle">
+    <div class="check-head">
+      <div>
+        <h2 id="checkTitle">Check my startup</h2>
+        <p class="check-intro" id="checkIntro">Describe your business in one or two sentences. I will ask only the missing details, one at a time, then build a legal checklist from the official texts.</p>
+      </div>
+      <button class="toggle-btn" id="checkClose" type="button">Close</button>
+    </div>
+    <p class="check-privacy" id="checkPrivacy">Do not enter your name or contact details. Your description and answers stay in this browser session's memory only and are not saved.</p>
+    <div class="check-start" id="checkStartBox">
+      <label class="sr-only" for="checkDescription">Describe your business</label>
+      <textarea id="checkDescription" rows="3" dir="auto" placeholder="Example: I sell clothes online and store customer orders and phone numbers on AWS..."></textarea>
+      <div class="check-actions">
+        <button class="send" id="checkStartBtn" type="button">Start the check</button>
+      </div>
+    </div>
+    <div class="fallback-note" id="checkFallback" hidden></div>
+    <div class="check-question" id="checkQuestion" hidden>
+      <p class="check-qmeta" id="checkProgress">One question at a time</p>
+      <p class="check-qtext" id="checkQText"></p>
+      <div class="check-options" id="checkOptions" role="group" aria-label="Answer options"></div>
+      <div class="check-answer-row">
+        <input id="checkAnswerInput" type="text" dir="auto" autocomplete="off" placeholder="Type your answer or pick a button" aria-label="Your answer" />
+        <button class="send" id="checkAnswerBtn" type="button">Send answer</button>
+      </div>
+      <div class="check-actions">
+        <button class="toggle-btn" id="checkSkipBtn" type="button">Skip this question</button>
+        <button class="toggle-btn" id="checkBuildBtn" type="button">Build my checklist now</button>
+      </div>
+    </div>
+    <div class="check-steps-wrap" id="checkStepsWrap" hidden>
+      <h3 id="checkStepsTitle">What the agent did</h3>
+      <ol class="check-steps" id="checkSteps"></ol>
+    </div>
+    <div class="check-result" id="checkResult" hidden>
+      <p id="checkMessage" style="margin:0;"></p>
+    </div>
+    <div class="check-checklist" id="checkChecklist" hidden></div>
+    <p class="check-status" id="checkStatus" role="status" aria-live="polite"></p>
+    <div class="check-actions" id="checkRestartRow" hidden>
+      <button class="toggle-btn" id="checkRestartBtn" type="button">Start over</button>
+    </div>
+  </section>
 
   <div class="ingest-panel" id="ingestPanel">
     <strong>Add Arabic / Custom Legal Data (saved to <code>knowledge/custom/</code> &amp; indexed live)</strong>
@@ -669,6 +807,366 @@ resetBtn.addEventListener('click', async () => {
   srStatus.textContent = 'Conversation reset.';
   input.focus();
 });
+
+/* ---------- Check my startup (separate from the Q&A form above) ---------- */
+const checkToggle = document.getElementById('checkToggle');
+const checkPanel = document.getElementById('checkPanel');
+const checkClose = document.getElementById('checkClose');
+const checkTitle = document.getElementById('checkTitle');
+const checkIntro = document.getElementById('checkIntro');
+const checkPrivacy = document.getElementById('checkPrivacy');
+const checkStartBox = document.getElementById('checkStartBox');
+const checkDescription = document.getElementById('checkDescription');
+const checkStartBtn = document.getElementById('checkStartBtn');
+const checkFallback = document.getElementById('checkFallback');
+const checkQuestion = document.getElementById('checkQuestion');
+const checkProgress = document.getElementById('checkProgress');
+const checkQText = document.getElementById('checkQText');
+const checkOptions = document.getElementById('checkOptions');
+const checkAnswerInput = document.getElementById('checkAnswerInput');
+const checkAnswerBtn = document.getElementById('checkAnswerBtn');
+const checkSkipBtn = document.getElementById('checkSkipBtn');
+const checkBuildBtn = document.getElementById('checkBuildBtn');
+const checkStepsWrap = document.getElementById('checkStepsWrap');
+const checkStepsTitle = document.getElementById('checkStepsTitle');
+const checkSteps = document.getElementById('checkSteps');
+const checkResult = document.getElementById('checkResult');
+const checkMessage = document.getElementById('checkMessage');
+const checkChecklist = document.getElementById('checkChecklist');
+const checkRestartRow = document.getElementById('checkRestartRow');
+const checkRestartBtn = document.getElementById('checkRestartBtn');
+const checkStatus = document.getElementById('checkStatus');
+const checkState = { payload: null, busy: false, labels: null };
+
+function checkPost(url, body) {
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {})
+  }).then(async res => {
+    let data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok) {
+      const err = new Error((data && data.error) || ('HTTP ' + res.status));
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  });
+}
+
+function checkSetBusy(busy) {
+  checkState.busy = !!busy;
+  [checkStartBtn, checkAnswerBtn, checkSkipBtn, checkBuildBtn, checkRestartBtn].forEach(btn => {
+    if (btn) btn.disabled = !!busy;
+  });
+  checkOptions.querySelectorAll('button').forEach(btn => { btn.disabled = !!busy; });
+  checkPanel.setAttribute('aria-busy', busy ? 'true' : 'false');
+}
+
+function checkApplyLabels(labels) {
+  const l = labels || {};
+  if (l.title) checkTitle.textContent = l.title;
+  if (l.intro) checkIntro.textContent = l.intro;
+  if (l.privacy) checkPrivacy.textContent = l.privacy;
+  if (l.placeholder) checkDescription.placeholder = l.placeholder;
+  if (l.start) checkStartBtn.textContent = l.start;
+  if (l.close) checkClose.textContent = l.close;
+  if (l.step_title) checkStepsTitle.textContent = l.step_title;
+  if (l.question_progress) checkProgress.textContent = l.question_progress;
+  if (l.answer_placeholder) checkAnswerInput.placeholder = l.answer_placeholder;
+  if (l.answer_send) checkAnswerBtn.textContent = l.answer_send;
+  if (l.skip) checkSkipBtn.textContent = l.skip;
+  if (l.build_now) checkBuildBtn.textContent = l.build_now;
+  if (l.restart) checkRestartBtn.textContent = l.restart;
+  const openLabel = l.open || 'Check my startup';
+  checkToggle.textContent = checkPanel.hidden ? openLabel : (l.close || 'Close');
+}
+
+function checkField(label, text) {
+  const p = document.createElement('p');
+  p.className = 'check-field';
+  const strong = document.createElement('strong');
+  strong.textContent = (label || '') + ': ';
+  p.appendChild(strong);
+  const span = document.createElement('span');
+  span.textContent = text || '';
+  p.appendChild(span);
+  return p;
+}
+
+function checkItem(item, labels, sectionId) {
+  const art = document.createElement('article');
+  art.className = 'check-item check-item-' + (item.status || sectionId);
+  art.dataset.topic = item.topic_id || '';
+  art.dataset.status = item.status || sectionId;
+  const h4 = document.createElement('h4');
+  h4.textContent = item.title || item.topic_id || '';
+  art.appendChild(h4);
+  art.appendChild(checkField(labels.what || 'What to do', item.what));
+  art.appendChild(checkField(labels.why || 'Why it applies to you', item.why));
+  art.appendChild(checkField(labels.risk || "If you don't", item.risk));
+  art.appendChild(checkField(labels.source || 'Source', item.source));
+  const arts = Array.isArray(item.source_articles) ? item.source_articles : [];
+  const portals = Array.isArray(item.portals) ? item.portals : [];
+  if (arts.length || portals.length) {
+    const ul = document.createElement('ul');
+    ul.className = 'check-src-list';
+    arts.forEach(a => {
+      const li = document.createElement('li');
+      li.textContent = (a.law_code || '') + (a.article ? ' — ' + a.article : '') + (a.title ? ' — ' + a.title : '');
+      if (a.portal && /^https?:\/\//i.test(a.portal)) {
+        li.appendChild(document.createTextNode(' '));
+        const link = document.createElement('a');
+        link.href = a.portal;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = '↗';
+        li.appendChild(link);
+      }
+      ul.appendChild(li);
+    });
+    portals.forEach(url => {
+      if (!/^https?:\/\//i.test(url)) return;
+      const li = document.createElement('li');
+      const link = document.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+      li.appendChild(link);
+      ul.appendChild(li);
+    });
+    art.appendChild(ul);
+  }
+  return art;
+}
+
+function renderCheckChecklist(data, labels, intro) {
+  checkChecklist.innerHTML = '';
+  if (intro) {
+    const lead = document.createElement('p');
+    lead.className = 'check-intro';
+    lead.textContent = intro;
+    checkChecklist.appendChild(lead);
+  }
+  const badge = document.createElement('span');
+  badge.className = 'check-badge';
+  badge.textContent = data.not_legal_advice || labels.not_legal_advice || '';
+  checkChecklist.appendChild(badge);
+
+  const facts = Array.isArray(data.facts_summary) ? data.facts_summary : [];
+  if (facts.length) {
+    const details = document.createElement('details');
+    details.className = 'check-facts';
+    details.open = true;
+    const summary = document.createElement('summary');
+    summary.textContent = labels.checklist_facts || 'What you told us';
+    details.appendChild(summary);
+    const ul = document.createElement('ul');
+    facts.forEach(f => {
+      const li = document.createElement('li');
+      const strong = document.createElement('strong');
+      strong.textContent = (f.label || '') + ': ';
+      li.appendChild(strong);
+      li.appendChild(document.createTextNode(f.answer || ''));
+      ul.appendChild(li);
+    });
+    details.appendChild(ul);
+    checkChecklist.appendChild(details);
+  }
+
+  const sections = Array.isArray(data.sections) ? data.sections : [];
+  sections.forEach(sec => {
+    const items = Array.isArray(sec.items) ? sec.items : [];
+    const wrap = document.createElement('section');
+    wrap.className = 'check-section check-section-' + sec.id;
+    const h3 = document.createElement('h3');
+    h3.textContent = (sec.title || '') + ' (' + items.length + ')';
+    wrap.appendChild(h3);
+    items.forEach(item => wrap.appendChild(checkItem(item, labels, sec.id)));
+    checkChecklist.appendChild(wrap);
+  });
+
+  if (data.disclaimer) {
+    const p = document.createElement('p');
+    p.className = 'check-disclaimer';
+    p.textContent = data.disclaimer;
+    checkChecklist.appendChild(p);
+  }
+}
+
+function checkRender(payload) {
+  if (!payload || typeof payload !== 'object') return;
+  checkState.payload = payload;
+  const labels = Object.assign({}, payload.labels || {});
+  checkState.labels = labels;
+  const lang = payload.language || 'en';
+  const rtl = lang === 'ar' || lang === 'ary-dz';
+  checkPanel.setAttribute('dir', rtl ? 'rtl' : 'ltr');
+  checkPanel.setAttribute('lang', lang === 'ary-dz' ? 'ar-DZ' : lang);
+  checkApplyLabels(labels);
+  setBetaLanguage(lang);
+
+  checkFallback.hidden = !payload.fallback;
+  checkFallback.textContent = payload.fallback ? (labels.fallback_notice || '') : '';
+
+  const history = Array.isArray(payload.history) ? payload.history : (payload.steps || []);
+  checkSteps.innerHTML = '';
+  history.forEach(step => {
+    const li = document.createElement('li');
+    li.textContent = step;
+    checkSteps.appendChild(li);
+  });
+  checkStepsWrap.hidden = history.length === 0;
+
+  checkOptions.innerHTML = '';
+  checkChecklist.innerHTML = '';
+  checkResult.hidden = true;
+  checkResult.classList.remove('refused');
+  checkQuestion.hidden = true;
+  checkStartBox.hidden = true;
+  checkChecklist.hidden = true;
+  checkRestartRow.hidden = false;
+
+  const status = payload.status;
+  if (status === 'question' && payload.question) {
+    const q = payload.question;
+    checkQuestion.hidden = false;
+    checkQText.textContent = q.text || '';
+    checkAnswerInput.value = '';
+    (q.options || []).forEach(opt => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'check-option';
+      btn.dataset.key = opt.key;
+      btn.textContent = opt.label;
+      btn.addEventListener('click', () => checkAnswer('answer', opt.key, q.fact_id));
+      checkOptions.appendChild(btn);
+    });
+    checkStatus.textContent = '';
+  } else if (status === 'checklist' && payload.checklist) {
+    checkChecklist.hidden = false;
+    renderCheckChecklist(payload.checklist, labels, payload.message || '');
+    checkStatus.textContent = '';
+  } else if (status === 'out_of_scope' || status === 'refused') {
+    checkResult.hidden = false;
+    if (status === 'refused') checkResult.classList.add('refused');
+    checkMessage.textContent = payload.message || '';
+    checkStatus.textContent = '';
+  } else {
+    checkStartBox.hidden = false;
+    checkRestartRow.hidden = true;
+  }
+  checkSetBusy(false);
+  if (typeof checkPanel.scrollIntoView === 'function') {
+    checkPanel.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+async function checkStart() {
+  if (checkState.busy) return;
+  const desc = checkDescription.value.trim();
+  if (!desc) {
+    checkStatus.textContent = 'Please describe your business.';
+    checkDescription.focus();
+    return;
+  }
+  checkSetBusy(true);
+  checkStatus.textContent = '…';
+  try {
+    const next = await checkPost('/api/check/start', { description: desc });
+    checkRender(next);
+  } catch (err) {
+    checkStatus.textContent = (err && err.message) || 'The check could not start.';
+    checkSetBusy(false);
+  }
+}
+
+async function checkAnswer(action, answer, factId) {
+  if (checkState.busy) return;
+  const payload = checkState.payload;
+  const q = payload && payload.question;
+  const fact = factId || (q && q.fact_id) || null;
+  const body = { action: action };
+  if (fact) body.fact_id = fact;
+  if (action === 'answer') {
+    const text = String(answer || '').trim();
+    if (!text) {
+      checkStatus.textContent = 'Please choose an option or type an answer.';
+      checkAnswerInput.focus();
+      return;
+    }
+    body.answer = text;
+  }
+  checkSetBusy(true);
+  checkStatus.textContent = '…';
+  try {
+    const next = await checkPost('/api/check/answer', body);
+    checkRender(next);
+  } catch (err) {
+    checkStatus.textContent = (err && err.message) || 'The check could not continue.';
+    checkSetBusy(false);
+  }
+}
+
+function checkResetLocal() {
+  checkState.payload = null;
+  checkDescription.value = '';
+  checkOptions.innerHTML = '';
+  checkChecklist.innerHTML = '';
+  checkSteps.innerHTML = '';
+  checkQuestion.hidden = true;
+  checkChecklist.hidden = true;
+  checkResult.hidden = true;
+  checkResult.classList.remove('refused');
+  checkStepsWrap.hidden = true;
+  checkFallback.hidden = true;
+  checkRestartRow.hidden = true;
+  checkStartBox.hidden = false;
+  checkStatus.textContent = '';
+  checkSetBusy(false);
+}
+
+async function checkRestart() {
+  if (checkState.busy) return;
+  checkSetBusy(true);
+  try { await checkPost('/api/check/reset', {}); } catch (e) {}
+  checkResetLocal();
+  checkDescription.focus();
+}
+
+checkToggle.addEventListener('click', () => {
+  const opening = checkPanel.hidden;
+  checkPanel.hidden = !opening;
+  checkToggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
+  checkApplyLabels(checkState.labels || {});
+  if (opening) {
+    if (checkState.payload) checkRender(checkState.payload);
+    if (!checkQuestion.hidden) checkQText.focus?.();
+    else if (!checkStartBox.hidden) checkDescription.focus();
+  } else {
+    checkToggle.focus();
+  }
+});
+checkClose.addEventListener('click', () => {
+  checkPanel.hidden = true;
+  checkToggle.setAttribute('aria-expanded', 'false');
+  checkApplyLabels(checkState.labels || {});
+  checkToggle.focus();
+});
+checkStartBtn.addEventListener('click', checkStart);
+checkDescription.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); checkStart(); }
+});
+checkAnswerBtn.addEventListener('click', () => checkAnswer('answer', checkAnswerInput.value));
+checkAnswerInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); checkAnswer('answer', checkAnswerInput.value); }
+});
+checkSkipBtn.addEventListener('click', () => checkAnswer('skip'));
+checkBuildBtn.addEventListener('click', () => checkAnswer('build'));
+checkRestartBtn.addEventListener('click', checkRestart);
+resetBtn.addEventListener('click', checkResetLocal);
 </script>
 </body>
 </html>
@@ -808,7 +1306,7 @@ def create_server(
                 sess = sessions.get(sid) if sid else None
                 if sess is None:
                     sid = secrets.token_urlsafe(24)
-                    sess = {"history": [], "last": now, "lock": Lock()}
+                    sess = {"history": [], "checkup": None, "last": now, "lock": Lock()}
                     sessions[sid] = sess
                     self._new_session_cookie = sid
                     if len(sessions) > MAX_SESSIONS:
@@ -991,7 +1489,99 @@ def create_server(
                 _, sess = self._resolve_session()
                 with sess["lock"]:
                     sess["history"].clear()
+                    sess["checkup"] = None
                 self._send_json(HTTPStatus.OK, {"status": "reset"})
+                return
+
+            if path == "/api/check/reset":
+                _, sess = self._resolve_session()
+                with sess["lock"]:
+                    sess["checkup"] = None
+                self._send_json(HTTPStatus.OK, {"status": "reset"})
+                return
+
+            if path == "/api/check/start":
+                allowed, retry_after = _allow(ask_hits, client_ip, cfg.rate_limit_ask_per_minute)
+                if not allowed:
+                    self._send_rate_limited(retry_after)
+                    return
+                raw_desc = data.get("description", "")
+                if not isinstance(raw_desc, str) or not raw_desc.strip():
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Please describe your business."})
+                    return
+                description = raw_desc.strip()
+                if len(description) > MAX_DESCRIPTION_CHARS:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": f"Description is too long (maximum {MAX_DESCRIPTION_CHARS} characters)."},
+                    )
+                    return
+                raw_lang = data.get("language")
+                language = raw_lang if isinstance(raw_lang, str) and raw_lang in LANGS else None
+                _, sess = self._resolve_session()
+                with sess["lock"]:
+                    state = new_check_state(description, language)
+                    try:
+                        payload = start_check(state, cfg)
+                    except Exception:  # noqa: BLE001 - never leak internals from the checkup
+                        self._send_json(
+                            HTTPStatus.INTERNAL_SERVER_ERROR,
+                            {"error": "The check could not start. Please try again."},
+                        )
+                        return
+                    sess["checkup"] = state
+                self._send_json(HTTPStatus.OK, payload)
+                return
+
+            if path == "/api/check/answer":
+                allowed, retry_after = _allow(ask_hits, client_ip, cfg.rate_limit_ask_per_minute)
+                if not allowed:
+                    self._send_rate_limited(retry_after)
+                    return
+                raw_action = data.get("action", "answer")
+                if not isinstance(raw_action, str):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Action must be a string."})
+                    return
+                raw_answer = data.get("answer", "")
+                if raw_answer is None:
+                    raw_answer = ""
+                if not isinstance(raw_answer, str):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Answer must be a string."})
+                    return
+                if len(raw_answer) > MAX_ANSWER_CHARS:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Answer is too long."})
+                    return
+                raw_fact = data.get("fact_id")
+                if raw_fact is not None and not isinstance(raw_fact, str):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "fact_id must be a string."})
+                    return
+                _, sess = self._resolve_session()
+                with sess["lock"]:
+                    state = sess.get("checkup")
+                    if not state or not state.get("active"):
+                        self._send_json(
+                            HTTPStatus.CONFLICT,
+                            {"error": "No check is active. Start by describing your business."},
+                        )
+                        return
+                    try:
+                        payload = handle_check_answer(
+                            state,
+                            cfg,
+                            answer=raw_answer,
+                            action=raw_action,
+                            fact_id=raw_fact,
+                        )
+                    except CheckError as exc:
+                        self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                        return
+                    except Exception:  # noqa: BLE001 - never leak internals from the checkup
+                        self._send_json(
+                            HTTPStatus.INTERNAL_SERVER_ERROR,
+                            {"error": "The check could not continue. Please try again."},
+                        )
+                        return
+                self._send_json(HTTPStatus.OK, payload)
                 return
 
             if path == "/api/feedback":
