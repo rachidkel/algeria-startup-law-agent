@@ -148,7 +148,7 @@ def test_text_chat_streams_formatted_answer_with_proof(browser, offline_url) -> 
     errors: list[str] = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     try:
-        page.goto(offline_url + "/", wait_until="domcontentloaded")
+        page.goto(offline_url + "/chat", wait_until="domcontentloaded")
         assert "LexDZ" in page.title()
         assert page.locator("#betaBadge").inner_text() == "Beta - not legal advice"
         page.fill("#input", "Can I store my customers' phone numbers on AWS?")
@@ -180,7 +180,7 @@ def test_beta_badge_localizes_and_wrong_answer_feedback_is_stored(browser, tmp_p
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         try:
             # Text chat: default EN badge, then localized FR badge after a French answer.
-            page.goto(url + "/", wait_until="domcontentloaded")
+            page.goto(url + "/chat", wait_until="domcontentloaded")
             assert page.locator("#betaBadge").inner_text() == "Beta - not legal advice"
             page.fill("#input", "J'ai une base de données clients, quelles sont mes obligations ?")
             page.press("#input", "Enter")
@@ -238,7 +238,7 @@ def test_fallback_notice_in_chat_and_office(browser, monkeypatch) -> None:
         ctx = browser.new_context(viewport={"width": 1280, "height": 860})
         page = ctx.new_page()
         try:
-            page.goto(url + "/", wait_until="domcontentloaded")
+            page.goto(url + "/chat", wait_until="domcontentloaded")
             page.fill("#input", "Can I store my customers' phone numbers on AWS?")
             page.press("#input", "Enter")
             page.wait_for_selector(".msg.bot:not(.draft) .fallback-note", timeout=15000)

@@ -350,7 +350,7 @@ OFFICE_PAGE = r"""<!DOCTYPE html>
     <span class="beta-badge" id="betaBadge" lang="en">Beta - not legal advice</span>
     <span class="badge" id="statusBadge" role="status" aria-live="polite">Ready</span>
     <span class="prayer" id="prayerChip" title="Next prayer in Algiers">🕌 <span id="prayerLabel">…</span></span>
-    <a class="ghost" href="/">Text chat</a>
+    <a class="ghost" href="/chat">Text chat</a>
     <button class="ghost" id="waveBtn" type="button" aria-label="Say hello to the legal agent">Say hi 👋</button>
     <button class="ghost" id="resetViewBtn" type="button" title="Re-frame the office" aria-label="Re-frame the 3D office view">⟲ View</button>
   </div>
@@ -413,14 +413,14 @@ OFFICE_PAGE = r"""<!DOCTYPE html>
   <div class="dock-foot">Enter to send · Shift + Enter for a new line · 🎙 for voice</div>
 </div>
 
-<div id="loading"><div class="spinner"></div><div>Loading the 3D office…</div><div style="font-size:.78rem;opacity:.7">If it does not load, <a href="/">use the text chat</a>.</div></div>
+<div id="loading"><div class="spinner"></div><div>Loading the 3D office…</div><div style="font-size:.78rem;opacity:.7">If it does not load, <a href="/chat">use the text chat</a>.</div></div>
 
 <script>
   window.__officeReady = false;
   window.addEventListener('error', function () {
     if (window.__officeReady) return;
     var el = document.getElementById('loading');
-    if (el) el.innerHTML = '<div>3D engine could not start.</div><div style="font-size:.85rem"><a href="/">Use the text chat instead</a></div>';
+    if (el) el.innerHTML = '<div>3D engine could not start.</div><div style="font-size:.85rem"><a href="/chat">Use the text chat instead</a></div>';
   });
 </script>
 

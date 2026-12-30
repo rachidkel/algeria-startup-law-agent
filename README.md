@@ -112,7 +112,7 @@ python -m pip install -r requirements.txt
    ```bash
    python -m src.web
    ```
-   Then open `http://127.0.0.1:8000` for the text chat, or `http://127.0.0.1:8000/office` for the 3D office.
+   Then open `http://127.0.0.1:8000` (or `http://127.0.0.1:8000/office`) for the 3D office home page, or `http://127.0.0.1:8000/chat` for the text chat.
 3. **Use the 3D office:**
    - The agent types at his desk while thinking, then turns to you, nods and waves while reading the answer.
    - When you leave him alone he lives a normal office day: he fetches a coffee and sits back down to sip it while scrolling his phone for 3 minutes, or sits on the gaming chair for a 2-minute PlayStation session on the wall TV.
@@ -123,7 +123,7 @@ python -m pip install -r requirements.txt
    - Click 🔊 to toggle the spoken answer; the answer card on the right always shows the four-line answer, proof drawer and disclaimer. On a phone the card docks at the bottom and the camera re-frames so the office stays visible above it.
    - The page uses the vendored `static/three.module.js`, so it works fully offline.
    - Branding: the full LexDZ logo (`static/logo-2026-full.svg`) hangs as a lit wall sign in the office, and the icon (`static/logo-2026-icon.svg`) is used for the favicon and the header/HUD brand mark on both pages.
-   - Deep link: `/office?q=How%20do%20I%20get%20the%20startup%20label%3F` asks that question on load.
+   - Deep link: `/?q=How%20do%20I%20get%20the%20startup%20label%3F` (or `/office?q=...`) asks that question on load.
 4. **Trust and sessions:**
    - Each browser gets its own `lexdz_sid` HttpOnly, SameSite=Lax cookie (2-hour TTL, max 200 sessions) and its own conversation history; visitors never share context. Use **Reset** to clear only your session. Ingested custom texts are shared in the knowledge base.
    - Answers show an **Article summary (N)** drawer with the article title, the summary stored in the local corpus and the official portal link. The meta chip counts article summaries; "Retrieved context only" means no article record was matched. Summaries are not certified verbatim JORADP wording — the disclaimer points users to JORADP for the official text.

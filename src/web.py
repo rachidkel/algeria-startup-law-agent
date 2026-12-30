@@ -881,13 +881,13 @@ def create_server(
         def do_GET(self) -> None:
             self._new_session_cookie = None
             path = self.path.split("?", 1)[0]
-            if path == "/" or path == "/index.html":
-                self._resolve_session()
-                self._send_html(HTML_PAGE)
-                return
-            if path in ("/office", "/office/"):
+            if path in ("/", "/index.html", "/office", "/office/"):
                 self._resolve_session()
                 self._send_html(OFFICE_PAGE)
+                return
+            if path in ("/chat", "/chat/"):
+                self._resolve_session()
+                self._send_html(HTML_PAGE)
                 return
             if path == "/static/three.module.js":
                 asset = BASE_DIR / "static" / "three.module.js"
