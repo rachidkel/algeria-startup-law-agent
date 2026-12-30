@@ -224,6 +224,143 @@ def test_beta_badge_localizes_and_wrong_answer_feedback_is_stored(browser, tmp_p
             ctx.close()
 
 
+def test_chat_check_my_startup_offline_flow_and_arabic_rtl(browser, offline_url) -> None:
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    page = ctx.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    try:
+        page.goto(offline_url + "/chat", wait_until="domcontentloaded")
+        assert page.locator("#checkPanel").is_hidden()
+        page.click("#checkToggle")
+        assert page.locator("#checkPanel").is_visible()
+        page.fill("#checkDescription", "I want to launch an online shop selling clothes. Not registered yet.")
+        page.click("#checkStartBtn")
+        page.wait_for_selector("#checkQuestion:not([hidden])", timeout=15000)
+        assert page.locator("#checkQText").inner_text() == "Do you collect personal data, and what kind?"
+        assert page.locator("#checkOptions .check-option").count() == 7
+        steps = page.locator("#checkSteps li").all_inner_texts()
+        assert "Reading your description." in steps
+        assert any("fixed questionnaire" in step for step in steps)
+        assert "fixed questionnaire" in page.locator("#checkFallback").inner_text()
+        page.click('#checkOptions .check-option[data-key="contact"]')
+        page.wait_for_selector('#checkOptions .check-option[data-key="abroad_cloud"]', timeout=15000)
+        assert "hosted" in page.locator("#checkQText").inner_text()
+        page.click('#checkOptions .check-option[data-key="abroad_cloud"]')
+        page.wait_for_selector('#checkOptions .check-option[data-key="yes"]', timeout=15000)
+        assert "marketing" in page.locator("#checkQText").inner_text()
+        page.click('#checkOptions .check-option[data-key="yes"]')
+        page.wait_for_selector("#checkChecklist:not([hidden])", timeout=15000)
+        assert page.locator("#checkChecklist .check-badge").inner_text() == "Beta - not legal advice"
+        assert page.locator("#checkChecklist .check-section > h3").all_inner_texts() == [
+            "Applies to you (9)",
+            "May apply — ask a lawyer (3)",
+            "Not covered (1)",
+        ]
+        assert page.locator("#checkChecklist .check-facts[open]").count() == 1
+        assert page.locator("#checkChecklist .check-facts li").count() == 6
+        applies = page.locator("#checkChecklist .check-section-applies .check-item")
+        assert applies.count() == 9
+        first = applies.first
+        fields = first.locator(".check-field").all_inner_texts()
+        assert len(fields) == 4
+        for prefix in ("What to do:", "Why it applies to you:", "If you don't:", "Source:"):
+            assert any(field.startswith(prefix) for field in fields), (prefix, fields)
+        assert first.locator(".check-src-list li").count() >= 1
+        assert "not legal advice" in page.locator("#checkChecklist .check-disclaimer").inner_text().lower()
+        assert len(page.locator("#checkSteps li").all_inner_texts()) >= 5
+
+        # Restart clears the panel locally and on the server.
+        page.click("#checkRestartBtn")
+        page.wait_for_selector("#checkStartBox:not([hidden])", timeout=10000)
+        assert page.locator("#checkQuestion").is_hidden()
+        assert page.locator("#checkChecklist").is_hidden()
+        assert page.locator("#checkDescription").input_value() == ""
+
+        # Arabic business: RTL panel, localized labels/badge and RTL checklist.
+        page.fill("#checkDescription", "أريد إطلاق متجر إلكتروني لبيع الملابس عبر الإنترنت")
+        page.click("#checkStartBtn")
+        page.wait_for_selector("#checkQuestion:not([hidden])", timeout=15000)
+        panel = page.locator("#checkPanel")
+        assert panel.get_attribute("dir") == "rtl"
+        assert panel.get_attribute("lang") == "ar"
+        assert page.locator("#checkTitle").inner_text() == "افحص مشروعي الناشئ"
+        assert page.locator("#betaBadge").inner_text() == "نسخة تجريبية - ليست استشارة قانونية"
+        assert "معطيات" in page.locator("#checkQText").inner_text()
+        page.click("#checkBuildBtn")
+        page.wait_for_selector("#checkChecklist:not([hidden])", timeout=15000)
+        headings = page.locator("#checkChecklist .check-section > h3").all_inner_texts()
+        assert headings[0].startswith("تنطبق عليك (")
+        assert headings[2].startswith("غير مشمولة")
+        assert "ليست استشارة قانونية" in page.locator("#checkChecklist .check-badge").inner_text()
+        assert not errors, errors
+    finally:
+        ctx.close()
+
+
+def test_office_check_my_startup_panel_steps_bubble_and_qa_handoff(browser, offline_url) -> None:
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    page = ctx.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    try:
+        page.goto(offline_url + "/office", wait_until="domcontentloaded")
+        page.wait_for_function("window.__officeReady === true", timeout=30000)
+        assert page.locator("#checkPanel").is_hidden()
+        page.click("#checkToggle")
+        assert page.locator("#checkPanel").is_visible()
+        page.fill("#checkDescription", "I want to launch an online shop selling clothes. Not registered yet.")
+        page.click("#checkStartBtn")
+        page.wait_for_selector("#checkQuestion:not([hidden])", timeout=15000)
+        assert page.locator("#checkQText").inner_text() == "Do you collect personal data, and what kind?"
+        steps = page.locator("#checkSteps li").all_inner_texts()
+        assert "Reading your description." in steps
+        assert any("fixed questionnaire" in step for step in steps)
+        assert "fixed questionnaire" in page.locator("#checkFallback").inner_text()
+        # The latest plain-language agent step is mirrored in the 3D office bubble.
+        assert page.locator("#bubbleText").inner_text() == "Asking you one question: Personal data collected."
+        page.click('#checkOptions .check-option[data-key="contact"]')
+        page.wait_for_selector('#checkOptions .check-option[data-key="abroad_cloud"]', timeout=15000)
+        assert page.locator("#bubbleText").inner_text() == "Asking you one question: Where data is hosted."
+        page.click('#checkOptions .check-option[data-key="abroad_cloud"]')
+        page.wait_for_selector('#checkOptions .check-option[data-key="yes"]', timeout=15000)
+        page.click('#checkOptions .check-option[data-key="yes"]')
+        page.wait_for_selector("#checkChecklist:not([hidden])", timeout=15000)
+        assert page.locator("#checkChecklist .check-section > h3").all_inner_texts() == [
+            "Applies to you (9)",
+            "May apply — ask a lawyer (3)",
+            "Not covered (1)",
+        ]
+        applies = page.locator("#checkChecklist .check-section-applies .check-item")
+        assert applies.count() == 9
+        assert applies.first.locator(".check-field").count() == 4
+        assert applies.first.locator(".check-src-list li").count() >= 1
+        assert page.locator("#checkChecklist .check-badge").inner_text() == "Beta - not legal advice"
+        assert page.locator("#bubbleText").inner_text() == "Building your checklist from the local legal texts."
+        box = page.locator("#checkPanel").bounding_box()
+        assert box and box["x"] >= -1 and box["x"] + box["width"] <= 1281
+        assert box["y"] >= -1 and box["y"] + box["height"] <= 901
+
+        # Asking a normal question closes the check panel and shows the answer card.
+        page.fill("#input", "Can I store my customers' phone numbers on AWS?")
+        page.click("#sendBtn")
+        page.wait_for_selector("#answerCard.show .section.answer", timeout=15000)
+        assert page.locator("#checkPanel").is_hidden()
+        assert page.locator("#answerCard").is_visible()
+        assert not errors, errors
+
+        # Reopening restores the last checklist; the two side panels never overlap.
+        page.click("#checkToggle")
+        page.wait_for_selector("#checkPanel:not([hidden])", timeout=5000)
+        assert page.locator("#checkChecklist").is_visible()
+        assert page.locator("#answerCard").is_hidden()
+        page.click("#checkClose")
+        assert page.locator("#checkPanel").is_hidden()
+        assert not errors, errors
+    finally:
+        ctx.close()
+
+
 def test_fallback_notice_in_chat_and_office(browser, monkeypatch) -> None:
     import src.llm_client as lc
 

@@ -313,10 +313,89 @@ OFFICE_PAGE = r"""<!DOCTYPE html>
   #loading a { color: #1d4ed8; }
   #loading.hidden { display: none; }
 
+  /* ---------- check my startup panel ---------- */
+  .check-panel {
+    position: fixed; top: 16px; right: 16px; width: min(460px, calc(100vw - 32px));
+    max-height: calc(100vh - 148px); z-index: 8; display: flex; flex-direction: column; overflow: hidden;
+    animation: cardIn .22s ease both;
+  }
+  .check-panel[hidden], .check-panel [hidden] { display: none !important; }
+  .check-panel[dir="rtl"] { text-align: right; }
+  .check-scroll {
+    overflow-y: auto; padding: 12px 15px 14px; display: flex; flex-direction: column; gap: 10px;
+    scrollbar-width: thin; scrollbar-color: rgba(34,48,58,.2) transparent;
+  }
+  .check-intro { margin: 0; font-size: .8rem; line-height: 1.5; color: var(--ink-soft); }
+  .check-privacy { margin: 0; font-size: .7rem; line-height: 1.5; color: var(--amber); }
+  .check-start { display: flex; flex-direction: column; gap: 8px; }
+  .check-panel textarea, .check-panel input[type="text"] {
+    width: 100%; padding: 9px 11px; border-radius: 11px; border: 1px solid var(--line);
+    background: rgba(255,255,255,.68); color: var(--ink); font-family: inherit; font-size: .84rem;
+  }
+  .check-panel textarea { resize: vertical; min-height: 72px; }
+  .check-primary {
+    align-self: flex-start; background: var(--teal); color: #fff; border: 1px solid transparent;
+    border-radius: 11px; padding: 8px 14px; font-family: inherit; font-size: .8rem; font-weight: 600; cursor: pointer;
+  }
+  .check-primary:hover:not(:disabled) { background: var(--teal-deep); }
+  .check-secondary {
+    background: rgba(255,255,255,.6); color: var(--ink-soft); border: 1px solid var(--line);
+    border-radius: 10px; padding: 7px 11px; font-family: inherit; font-size: .76rem; cursor: pointer; text-align: start;
+  }
+  .check-secondary:hover:not(:disabled) { border-color: rgba(15,118,110,.45); color: var(--teal); }
+  .check-primary:disabled, .check-secondary:disabled, .check-option:disabled { opacity: .55; cursor: wait; }
+  .check-actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+  .check-status { margin: 0; font-size: .72rem; color: var(--ink-soft); }
+  .check-question {
+    padding: 10px 11px; border-radius: 12px; background: rgba(15,118,110,.055);
+    border: 1px solid rgba(15,118,110,.16); display: flex; flex-direction: column; gap: 8px;
+  }
+  .check-qmeta { margin: 0; font-size: .62rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--teal); }
+  .check-qtext {
+    margin: 0; font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    font-size: .98rem; font-weight: 600; line-height: 1.45; color: var(--ink);
+  }
+  .check-options { display: flex; flex-wrap: wrap; gap: 6px; }
+  .check-option {
+    background: rgba(255,255,255,.66); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 10px; padding: 7px 11px; font-family: inherit; font-size: .78rem; cursor: pointer; text-align: start;
+  }
+  .check-option:hover:not(:disabled) { border-color: rgba(15,118,110,.5); background: rgba(15,118,110,.08); }
+  .check-answer-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .check-answer-row input { flex: 1; min-width: 150px; }
+  .check-steps-wrap { padding: 9px 11px; border-radius: 10px; background: rgba(29,78,216,.05); border: 1px solid rgba(29,78,216,.14); }
+  .check-steps-wrap h3 { margin: 0 0 5px; font-size: .66rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--blue); }
+  .check-panel[dir="rtl"] .check-qmeta, .check-panel[dir="rtl"] .check-steps-wrap h3,
+  .check-panel[dir="rtl"] .check-badge { letter-spacing: 0; text-transform: none; }
+  .check-steps { margin: 0; padding-inline-start: 18px; font-size: .76rem; color: var(--ink-soft); line-height: 1.5; display: flex; flex-direction: column; gap: 2px; }
+  .check-result { padding: 10px 11px; border-radius: 10px; background: rgba(255,255,255,.55); border: 1px solid var(--line); font-size: .82rem; line-height: 1.55; white-space: pre-wrap; }
+  .check-result.refused { border-color: rgba(185,28,28,.35); color: var(--danger); }
+  .check-checklist { display: flex; flex-direction: column; gap: 10px; }
+  .check-badge { align-self: flex-start; font-size: .67rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: rgba(180,83,9,.08); color: var(--amber); border: 1px solid rgba(180,83,9,.28); }
+  .check-facts { padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.55); border: 1px solid var(--line); font-size: .78rem; }
+  .check-facts summary { cursor: pointer; font-weight: 700; color: var(--teal); }
+  .check-facts ul { margin: 6px 0 0; padding-inline-start: 18px; line-height: 1.55; }
+  .check-section { display: flex; flex-direction: column; gap: 7px; }
+  .check-section > h3 { margin: 0; font-size: .8rem; font-weight: 700; }
+  .check-section-applies > h3 { color: var(--green); }
+  .check-section-may_apply > h3 { color: var(--amber); }
+  .check-section-not_covered > h3 { color: var(--ink-mute); }
+  .check-item { padding: 10px 11px; border-radius: 11px; background: rgba(255,255,255,.62); border: 1px solid var(--line); border-inline-start: 3px solid var(--line); }
+  .check-item-applies { border-inline-start-color: var(--green); }
+  .check-item-may_apply { border-inline-start-color: var(--amber); }
+  .check-item-not_covered { border-inline-start-color: var(--ink-mute); }
+  .check-item h4 { margin: 0 0 5px; font-size: .84rem; color: var(--ink); }
+  .check-field { margin: 4px 0; font-size: .78rem; line-height: 1.5; color: var(--ink-soft); }
+  .check-field strong { color: var(--ink); }
+  .check-src-list { margin: 4px 0 0; padding-inline-start: 17px; color: var(--ink-mute); font-size: .72rem; line-height: 1.5; }
+  .check-panel a { color: var(--teal); }
+  .check-disclaimer { margin: 0; font-size: .7rem; color: var(--ink-mute); line-height: 1.5; }
+
   @media (max-width: 760px) {
     #hud { max-width: calc(100vw - 32px); padding: 11px 13px; }
     .hud-help { display: none; }
     #answerCard { top: auto; bottom: 86px; max-height: 42vh; width: calc(100vw - 16px); right: 8px; }
+    .check-panel { top: auto; bottom: 86px; max-height: 46vh; width: calc(100vw - 16px); right: 8px; }
     #bubble { max-width: 240px; font-size: .77rem; }
     #dock { bottom: 8px; padding: 9px; }
     .dock-top { display: none; }
@@ -351,6 +430,7 @@ OFFICE_PAGE = r"""<!DOCTYPE html>
     <span class="badge" id="statusBadge" role="status" aria-live="polite">Ready</span>
     <span class="prayer" id="prayerChip" title="Next prayer in Algiers">🕌 <span id="prayerLabel">…</span></span>
     <a class="ghost" href="/chat">Text chat</a>
+    <button class="ghost" id="checkToggle" type="button" aria-expanded="false" aria-controls="checkPanel">Check my startup</button>
     <button class="ghost" id="waveBtn" type="button" aria-label="Say hello to the legal agent">Say hi 👋</button>
     <button class="ghost" id="resetViewBtn" type="button" title="Re-frame the office" aria-label="Re-frame the 3D office view">⟲ View</button>
   </div>
@@ -386,6 +466,50 @@ OFFICE_PAGE = r"""<!DOCTYPE html>
     <p class="card-note">Informational only — not legal advice. Verify the current text on JORADP and the official portal before acting.</p>
   </footer>
 </aside>
+
+<section id="checkPanel" class="glass check-panel" hidden aria-labelledby="checkTitle">
+  <header class="card-head">
+    <div class="card-title"><span class="live-dot" aria-hidden="true"></span><span id="checkTitle">Check my startup</span></div>
+    <div class="card-actions">
+      <button class="icon-mini" id="checkClose" type="button" title="Close" aria-label="Close check">✕</button>
+    </div>
+  </header>
+  <div class="check-scroll">
+    <p class="check-intro" id="checkIntro">Describe your business in one or two sentences. I will ask only the missing details, one at a time, then build a legal checklist from the official texts.</p>
+    <p class="check-privacy" id="checkPrivacy">Do not enter your name or contact details. Your description and answers stay in this browser session's memory only and are not saved.</p>
+    <div class="check-start" id="checkStartBox">
+      <label class="sr-only" for="checkDescription" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Describe your business</label>
+      <textarea id="checkDescription" rows="3" dir="auto" placeholder="Example: I sell clothes online and store customer orders and phone numbers on AWS..."></textarea>
+      <button class="check-primary" id="checkStartBtn" type="button">Start the check</button>
+    </div>
+    <div class="fallback-note" id="checkFallback" hidden></div>
+    <div class="check-question" id="checkQuestion" hidden>
+      <p class="check-qmeta" id="checkProgress">One question at a time</p>
+      <p class="check-qtext" id="checkQText"></p>
+      <div class="check-options" id="checkOptions" role="group" aria-label="Answer options"></div>
+      <div class="check-answer-row">
+        <input id="checkAnswerInput" type="text" dir="auto" autocomplete="off" placeholder="Type your answer or pick a button" aria-label="Your answer" />
+        <button class="check-primary" id="checkAnswerBtn" type="button">Send answer</button>
+      </div>
+      <div class="check-actions">
+        <button class="check-secondary" id="checkSkipBtn" type="button">Skip this question</button>
+        <button class="check-secondary" id="checkBuildBtn" type="button">Build my checklist now</button>
+      </div>
+    </div>
+    <div class="check-steps-wrap" id="checkStepsWrap" hidden>
+      <h3 id="checkStepsTitle">What the agent did</h3>
+      <ol class="check-steps" id="checkSteps"></ol>
+    </div>
+    <div class="check-result" id="checkResult" hidden>
+      <p id="checkMessage" style="margin:0;"></p>
+    </div>
+    <div class="check-checklist" id="checkChecklist" hidden></div>
+    <p class="check-status" id="checkStatus" role="status" aria-live="polite"></p>
+    <div class="check-actions" id="checkRestartRow" hidden>
+      <button class="check-secondary" id="checkRestartBtn" type="button">Start over</button>
+    </div>
+  </div>
+</section>
 
 <div id="dock" class="glass">
   <div class="dock-top">
@@ -505,6 +629,12 @@ function updateCamera() {
   if (compact && cardEl && cardEl.classList.contains('show')) {
     const cardTop = cardEl.getBoundingClientRect().top;
     if (cardTop > 0) bottomReserve = Math.max(bottomReserve, H - cardTop + 8);
+  }
+  // The startup check panel is also a bottom sheet on phones.
+  const checkEl = document.getElementById('checkPanel');
+  if (compact && checkEl && !checkEl.hidden) {
+    const checkTop = checkEl.getBoundingClientRect().top;
+    if (checkTop > 0) bottomReserve = Math.max(bottomReserve, H - checkTop + 8);
   }
   const topPad = compact ? 128 : 32;
   const sidePad = compact ? 12 : 24;
@@ -2026,6 +2156,12 @@ function positionBubble() {
     const maxX = cardRect.left - 12 - half;
     if (x > maxX) x = maxX;
   }
+  const sideCheck = document.getElementById('checkPanel');
+  if (sideCheck && !sideCheck.hidden && window.innerWidth >= 900) {
+    const checkRect = sideCheck.getBoundingClientRect();
+    const maxX = checkRect.left - 12 - half;
+    if (x > maxX) x = maxX;
+  }
   x = Math.max(half + 10, Math.min(window.innerWidth - half - 10, x));
   const minTop = window.innerWidth < 760 ? 168 : 8;
   y = Math.max(minTop + height + 14, y);
@@ -2354,6 +2490,7 @@ async function streamAsk(q, onDelta) {
 async function ask(question) {
   const q = (question || '').trim();
   if (!q) return;
+  closeCheckPanelForAsk();
   lastQuestion = q;
   input.value = '';
   clearTimeout(idleTimer);
@@ -2615,6 +2752,380 @@ if ('speechSynthesis' in window) {
   window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
   window.speechSynthesis.getVoices();
 }
+
+/* ---------- Check my startup (separate from the Q&A answer card) ---------- */
+const checkToggle = document.getElementById('checkToggle');
+const checkPanel = document.getElementById('checkPanel');
+const checkClose = document.getElementById('checkClose');
+const checkTitle = document.getElementById('checkTitle');
+const checkIntro = document.getElementById('checkIntro');
+const checkPrivacy = document.getElementById('checkPrivacy');
+const checkStartBox = document.getElementById('checkStartBox');
+const checkDescription = document.getElementById('checkDescription');
+const checkStartBtn = document.getElementById('checkStartBtn');
+const checkFallback = document.getElementById('checkFallback');
+const checkQuestion = document.getElementById('checkQuestion');
+const checkProgress = document.getElementById('checkProgress');
+const checkQText = document.getElementById('checkQText');
+const checkOptions = document.getElementById('checkOptions');
+const checkAnswerInput = document.getElementById('checkAnswerInput');
+const checkAnswerBtn = document.getElementById('checkAnswerBtn');
+const checkSkipBtn = document.getElementById('checkSkipBtn');
+const checkBuildBtn = document.getElementById('checkBuildBtn');
+const checkStepsWrap = document.getElementById('checkStepsWrap');
+const checkStepsTitle = document.getElementById('checkStepsTitle');
+const checkSteps = document.getElementById('checkSteps');
+const checkResult = document.getElementById('checkResult');
+const checkMessage = document.getElementById('checkMessage');
+const checkChecklist = document.getElementById('checkChecklist');
+const checkRestartRow = document.getElementById('checkRestartRow');
+const checkRestartBtn = document.getElementById('checkRestartBtn');
+const checkStatus = document.getElementById('checkStatus');
+const checkState = { payload: null, busy: false, labels: null };
+
+function checkPost(url, body) {
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {})
+  }).then(async res => {
+    let data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok) {
+      const err = new Error((data && data.error) || ('HTTP ' + res.status));
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  });
+}
+
+function checkSetBusy(busy) {
+  checkState.busy = !!busy;
+  [checkStartBtn, checkAnswerBtn, checkSkipBtn, checkBuildBtn, checkRestartBtn].forEach(btn => {
+    if (btn) btn.disabled = !!busy;
+  });
+  checkOptions.querySelectorAll('button').forEach(btn => { btn.disabled = !!busy; });
+  checkPanel.setAttribute('aria-busy', busy ? 'true' : 'false');
+}
+
+function checkApplyLabels(labels) {
+  const l = labels || {};
+  if (l.title) checkTitle.textContent = l.title;
+  if (l.intro) checkIntro.textContent = l.intro;
+  if (l.privacy) checkPrivacy.textContent = l.privacy;
+  if (l.placeholder) checkDescription.placeholder = l.placeholder;
+  if (l.start) checkStartBtn.textContent = l.start;
+  if (l.close) checkClose.setAttribute('aria-label', l.close);
+  if (l.step_title) checkStepsTitle.textContent = l.step_title;
+  if (l.question_progress) checkProgress.textContent = l.question_progress;
+  if (l.answer_placeholder) checkAnswerInput.placeholder = l.answer_placeholder;
+  if (l.answer_send) checkAnswerBtn.textContent = l.answer_send;
+  if (l.skip) checkSkipBtn.textContent = l.skip;
+  if (l.build_now) checkBuildBtn.textContent = l.build_now;
+  if (l.restart) checkRestartBtn.textContent = l.restart;
+  checkToggle.textContent = checkPanel.hidden ? (l.open || 'Check my startup') : (l.close || 'Close');
+}
+
+function checkField(label, text) {
+  const p = document.createElement('p');
+  p.className = 'check-field';
+  const strong = document.createElement('strong');
+  strong.textContent = (label || '') + ': ';
+  p.appendChild(strong);
+  const span = document.createElement('span');
+  span.textContent = text || '';
+  p.appendChild(span);
+  return p;
+}
+
+function checkItem(item, labels, sectionId) {
+  const art = document.createElement('article');
+  art.className = 'check-item check-item-' + (item.status || sectionId);
+  art.dataset.topic = item.topic_id || '';
+  art.dataset.status = item.status || sectionId;
+  const h4 = document.createElement('h4');
+  h4.textContent = item.title || item.topic_id || '';
+  art.appendChild(h4);
+  art.appendChild(checkField(labels.what || 'What to do', item.what));
+  art.appendChild(checkField(labels.why || 'Why it applies to you', item.why));
+  art.appendChild(checkField(labels.risk || "If you don't", item.risk));
+  art.appendChild(checkField(labels.source || 'Source', item.source));
+  const arts = Array.isArray(item.source_articles) ? item.source_articles : [];
+  const portals = Array.isArray(item.portals) ? item.portals : [];
+  if (arts.length || portals.length) {
+    const ul = document.createElement('ul');
+    ul.className = 'check-src-list';
+    arts.forEach(a => {
+      const li = document.createElement('li');
+      li.textContent = (a.law_code || '') + (a.article ? ' — ' + a.article : '') + (a.title ? ' — ' + a.title : '');
+      if (a.portal && /^https?:\/\//i.test(a.portal)) {
+        li.appendChild(document.createTextNode(' '));
+        const link = document.createElement('a');
+        link.href = a.portal;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = '↗';
+        li.appendChild(link);
+      }
+      ul.appendChild(li);
+    });
+    portals.forEach(url => {
+      if (!/^https?:\/\//i.test(url)) return;
+      const li = document.createElement('li');
+      const link = document.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+      li.appendChild(link);
+      ul.appendChild(li);
+    });
+    art.appendChild(ul);
+  }
+  return art;
+}
+
+function renderCheckChecklist(data, labels, intro) {
+  checkChecklist.innerHTML = '';
+  if (intro) {
+    const lead = document.createElement('p');
+    lead.className = 'check-intro';
+    lead.textContent = intro;
+    checkChecklist.appendChild(lead);
+  }
+  const badge = document.createElement('span');
+  badge.className = 'check-badge';
+  badge.textContent = data.not_legal_advice || labels.not_legal_advice || '';
+  checkChecklist.appendChild(badge);
+
+  const facts = Array.isArray(data.facts_summary) ? data.facts_summary : [];
+  if (facts.length) {
+    const details = document.createElement('details');
+    details.className = 'check-facts';
+    details.open = true;
+    const summary = document.createElement('summary');
+    summary.textContent = labels.checklist_facts || 'What you told us';
+    details.appendChild(summary);
+    const ul = document.createElement('ul');
+    facts.forEach(f => {
+      const li = document.createElement('li');
+      const strong = document.createElement('strong');
+      strong.textContent = (f.label || '') + ': ';
+      li.appendChild(strong);
+      li.appendChild(document.createTextNode(f.answer || ''));
+      ul.appendChild(li);
+    });
+    details.appendChild(ul);
+    checkChecklist.appendChild(details);
+  }
+
+  const sections = Array.isArray(data.sections) ? data.sections : [];
+  sections.forEach(sec => {
+    const items = Array.isArray(sec.items) ? sec.items : [];
+    const wrap = document.createElement('section');
+    wrap.className = 'check-section check-section-' + sec.id;
+    const h3 = document.createElement('h3');
+    h3.textContent = (sec.title || '') + ' (' + items.length + ')';
+    wrap.appendChild(h3);
+    items.forEach(item => wrap.appendChild(checkItem(item, labels, sec.id)));
+    checkChecklist.appendChild(wrap);
+  });
+
+  if (data.disclaimer) {
+    const p = document.createElement('p');
+    p.className = 'check-disclaimer';
+    p.textContent = data.disclaimer;
+    checkChecklist.appendChild(p);
+  }
+}
+
+function checkRender(payload) {
+  if (!payload || typeof payload !== 'object') return;
+  checkState.payload = payload;
+  const labels = Object.assign({}, payload.labels || {});
+  checkState.labels = labels;
+  const lang = payload.language || 'en';
+  const rtl = lang === 'ar' || lang === 'ary-dz';
+  checkPanel.setAttribute('dir', rtl ? 'rtl' : 'ltr');
+  checkPanel.setAttribute('lang', lang === 'ary-dz' ? 'ar-DZ' : lang);
+  checkApplyLabels(labels);
+  setBetaLanguage(lang);
+
+  checkFallback.hidden = !payload.fallback;
+  checkFallback.textContent = payload.fallback ? (labels.fallback_notice || '') : '';
+
+  const history = Array.isArray(payload.history) ? payload.history : (payload.steps || []);
+  checkSteps.innerHTML = '';
+  history.forEach(step => {
+    const li = document.createElement('li');
+    li.textContent = step;
+    checkSteps.appendChild(li);
+  });
+  checkStepsWrap.hidden = history.length === 0;
+
+  checkOptions.innerHTML = '';
+  checkChecklist.innerHTML = '';
+  checkResult.hidden = true;
+  checkResult.classList.remove('refused');
+  checkQuestion.hidden = true;
+  checkStartBox.hidden = true;
+  checkChecklist.hidden = true;
+  checkRestartRow.hidden = false;
+
+  const status = payload.status;
+  if (status === 'question' && payload.question) {
+    const q = payload.question;
+    checkQuestion.hidden = false;
+    checkQText.textContent = q.text || '';
+    checkAnswerInput.value = '';
+    (q.options || []).forEach(opt => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'check-option';
+      btn.dataset.key = opt.key;
+      btn.textContent = opt.label;
+      btn.addEventListener('click', () => checkAnswer('answer', opt.key, q.fact_id));
+      checkOptions.appendChild(btn);
+    });
+    checkStatus.textContent = '';
+  } else if (status === 'checklist' && payload.checklist) {
+    checkChecklist.hidden = false;
+    renderCheckChecklist(payload.checklist, labels, payload.message || '');
+    checkStatus.textContent = '';
+  } else if (status === 'out_of_scope' || status === 'refused') {
+    checkResult.hidden = false;
+    if (status === 'refused') checkResult.classList.add('refused');
+    checkMessage.textContent = payload.message || '';
+    checkStatus.textContent = '';
+  } else {
+    checkStartBox.hidden = false;
+    checkRestartRow.hidden = true;
+  }
+  checkSetBusy(false);
+  const scroller = checkPanel.querySelector('.check-scroll');
+  if (scroller) scroller.scrollTop = 0;
+  // Show the latest plain-language agent step in the office bubble (desktop).
+  if (Array.isArray(payload.steps) && payload.steps.length && window.innerWidth >= 760) {
+    setBubble(escapeHtml(payload.steps[payload.steps.length - 1]), true);
+  }
+}
+
+async function checkStart() {
+  if (checkState.busy) return;
+  const desc = checkDescription.value.trim();
+  if (!desc) {
+    checkStatus.textContent = 'Please describe your business.';
+    checkDescription.focus();
+    return;
+  }
+  checkSetBusy(true);
+  checkStatus.textContent = '…';
+  try {
+    const next = await checkPost('/api/check/start', { description: desc });
+    checkRender(next);
+  } catch (err) {
+    checkStatus.textContent = (err && err.message) || 'The check could not start.';
+    checkSetBusy(false);
+  }
+}
+
+async function checkAnswer(action, answer, factId) {
+  if (checkState.busy) return;
+  const payload = checkState.payload;
+  const q = payload && payload.question;
+  const fact = factId || (q && q.fact_id) || null;
+  const body = { action: action };
+  if (fact) body.fact_id = fact;
+  if (action === 'answer') {
+    const text = String(answer || '').trim();
+    if (!text) {
+      checkStatus.textContent = 'Please choose an option or type an answer.';
+      checkAnswerInput.focus();
+      return;
+    }
+    body.answer = text;
+  }
+  checkSetBusy(true);
+  checkStatus.textContent = '…';
+  try {
+    const next = await checkPost('/api/check/answer', body);
+    checkRender(next);
+  } catch (err) {
+    checkStatus.textContent = (err && err.message) || 'The check could not continue.';
+    checkSetBusy(false);
+  }
+}
+
+function checkResetLocal() {
+  checkState.payload = null;
+  checkDescription.value = '';
+  checkOptions.innerHTML = '';
+  checkChecklist.innerHTML = '';
+  checkSteps.innerHTML = '';
+  checkQuestion.hidden = true;
+  checkChecklist.hidden = true;
+  checkResult.hidden = true;
+  checkResult.classList.remove('refused');
+  checkStepsWrap.hidden = true;
+  checkFallback.hidden = true;
+  checkRestartRow.hidden = true;
+  checkStartBox.hidden = false;
+  checkStatus.textContent = '';
+  checkSetBusy(false);
+}
+
+async function checkRestart() {
+  if (checkState.busy) return;
+  checkSetBusy(true);
+  try { await checkPost('/api/check/reset', {}); } catch (e) {}
+  checkResetLocal();
+  checkDescription.focus();
+}
+
+function closeCheckPanelForAsk() {
+  if (checkPanel.hidden) return;
+  checkPanel.hidden = true;
+  checkToggle.setAttribute('aria-expanded', 'false');
+  checkApplyLabels(checkState.labels || {});
+  updateCamera();
+}
+
+checkToggle.addEventListener('click', () => {
+  const opening = checkPanel.hidden;
+  if (opening) {
+    // Only one side panel at a time on small screens and on desktop.
+    answerCard.classList.remove('show');
+  }
+  checkPanel.hidden = !opening;
+  checkToggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
+  checkApplyLabels(checkState.labels || {});
+  if (opening) {
+    if (checkState.payload) checkRender(checkState.payload);
+    else checkDescription.focus();
+  } else {
+    checkToggle.focus();
+  }
+  updateCamera();
+});
+checkClose.addEventListener('click', () => {
+  checkPanel.hidden = true;
+  checkToggle.setAttribute('aria-expanded', 'false');
+  checkApplyLabels(checkState.labels || {});
+  checkToggle.focus();
+  updateCamera();
+});
+checkStartBtn.addEventListener('click', checkStart);
+checkDescription.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); checkStart(); }
+});
+checkAnswerBtn.addEventListener('click', () => checkAnswer('answer', checkAnswerInput.value));
+checkAnswerInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); checkAnswer('answer', checkAnswerInput.value); }
+});
+checkSkipBtn.addEventListener('click', () => checkAnswer('skip'));
+checkBuildBtn.addEventListener('click', () => checkAnswer('build'));
+checkRestartBtn.addEventListener('click', checkRestart);
 
 /* ---------- start ---------- */
 window.__officeReady = true;
