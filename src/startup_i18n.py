@@ -118,6 +118,18 @@ STRINGS: dict[str, dict[str, str]] = {
         "غير مشمول في حالتك حسب جوابك — {fact}: {answer}.",
         "ماشي داخل في حالتك على حساب جوابك — {fact}: {answer}.",
     ),
+    "why_sensitive_mixed": _t(
+        "Your answer lists several kinds of data — {fact}: {answer}. Some may be sensitive (health, biometrics, genetic, religion, political opinions, trade union, racial/ethnic origin); processing sensitive data is prohibited unless an Art. 18 exception applies, so ask a lawyer before collecting it.",
+        "Votre réponse cite plusieurs types de données — {fact} : {answer}. Certaines peuvent être sensibles (santé, biométrie, génétique, religion, opinions politiques, appartenance syndicale, origine raciale/ethnique) ; le traitement des données sensibles est interdit sauf exception de l’Art. 18, demandez donc à un avocat avant de les collecter.",
+        "جوابك يذكر عدة أنواع من المعطيات — {fact}: {answer}. قد يكون بعضها حساساً (الصحة، البصمات، الجينات، الدين، الآراء السياسية، الانتماء النقابي، الأصل العرقي/الإثني)؛ معالجة المعطيات الحساسة محظورة إلا إذا انطبق استثناء من المادة 18، لذلك استشر محامياً قبل جمعها.",
+        "جوابك يذكر بزاف من الأنواع تاع المعطيات — {fact}: {answer}. يمكن بعضها حساس (الصحة، البصمات، الجينات، الدين، الآراء السياسية، الانتماء النقابي، الأصل العرقي/الإثني)؛ معالجة المعطيات الحساسة محظورة إلا إذا انطبق استثناء من المادة 18، على هذا شاور محامي قبل ما تجمعها.",
+    ),
+    "why_sensitive_maybe": _t(
+        "This may apply because your answer is missing or unclear — {fact}: {answer}. A missing answer is never treated as “no”. If any data is sensitive (health, biometrics, genetic, religion, political opinions, trade union, racial/ethnic origin), processing is prohibited unless an Art. 18 exception applies; ask a lawyer before collecting it.",
+        "Cela peut s’appliquer car votre réponse est absente ou incertaine — {fact} : {answer}. Une réponse absente n’est jamais traitée comme « non ». Si des données sont sensibles (santé, biométrie, génétique, religion, opinions politiques, appartenance syndicale, origine raciale/ethnique), leur traitement est interdit sauf exception de l’Art. 18 ; demandez à un avocat avant de les collecter.",
+        "قد ينطبق هذا لأن جوابك ناقص أو غير واضح — {fact}: {answer}. الجواب الناقص لا يُعتبر أبداً «لا». إذا كانت أي معطيات حساسة (الصحة، البصمات، الجينات، الدين، الآراء السياسية، الانتماء النقابي، الأصل العرقي/الإثني)، فمعالجتها محظورة إلا إذا انطبق استثناء من المادة 18؛ استشر محامياً قبل جمعها.",
+        "يمكن ينطبق هذا على خاطر جوابك ناقص ولا ما واضحش — {fact}: {answer}. الجواب الناقص عمره ما يتحسب «لا». إذا كاين معطيات حساسة (الصحة، البصمات، الجينات، الدين، الآراء السياسية، الانتماء النقابي، الأصل العرقي/الإثني)، معالجتها محظورة إلا إذا انطبق استثناء من المادة 18؛ شاور محامي قبل ما تجمعها.",
+    ),
     "why_label_intent": _t(
         "You mentioned the Startup label or SAS in your description.",
         "Vous avez mentionné le label Startup ou la SAS dans votre description.",
@@ -137,10 +149,34 @@ STRINGS: dict[str, dict[str, str]] = {
         "ما كاين حتى إجراء مطلوب في الموضوع هذا على النشاط اللي وصفته.",
     ),
     "not_covered_risk": _t(
-        "No specific risk under this topic based on your answers.",
-        "Aucun risque spécifique sur ce sujet d’après vos réponses.",
-        "لا يوجد خطر محدد في هذا الموضوع حسب أجوبتك.",
-        "ما كاين حتى خطر محدد في الموضوع هذا على حساب أجوبتك.",
+        "Not assessed as applicable from your answers.",
+        "Non évalué comme applicable d’après vos réponses.",
+        "لم يُقيَّم كمنطبق بناءً على أجوبتك.",
+        "ما تّقيّمش كمنطبق على حساب أجوبتك.",
+    ),
+    "group_online": _t(
+        "Online selling",
+        "Vente en ligne",
+        "البيع عبر الإنترنت",
+        "البيع أونلاين",
+    ),
+    "group_company": _t(
+        "Company and formalities",
+        "Société et formalités",
+        "الشركة والإجراءات",
+        "الشركة والإجراءات",
+    ),
+    "group_data": _t(
+        "Personal data",
+        "Données personnelles",
+        "المعطيات الشخصية",
+        "المعطيات الشخصية",
+    ),
+    "group_crypto": _t(
+        "Crypto rules",
+        "Règles crypto",
+        "قواعد العملات الرقمية",
+        "قواعد العملات الرقمية",
     ),
     "checklist_intro": _t(
         "Here is your checklist, built in code from the official texts. Applies to you: {applies}. May apply — ask a lawyer: {maybe}. Not covered: {not_covered}.",
@@ -184,6 +220,12 @@ STRINGS: dict[str, dict[str, str]] = {
         "شكراً. أحتاج تفصيلاً واحداً لبناء قائمتك.",
         "شكراً. نحتاج تفصيل واحد باش نبني القائمة تاعك.",
     ),
+    "confirm_prompt": _t(
+        "You sounded unsure, so please confirm. Choose the answer that fits, or choose “Not sure” if you still don’t know.",
+        "Votre réponse semblait hésitante ; merci de confirmer. Choisissez la réponse qui convient, ou « Pas sûr » si vous ne savez toujours pas.",
+        "يبدو أن جوابك غير متأكد، لذا يُرجى التأكيد. اختر الجواب المناسب، أو «لست متأكداً» إذا كنت ما زلت لا تعرف.",
+        "جوابك بانك ماشي متأكد، على هذا أكّد معانا. اختر الجواب اللي يوافقك، ولا «ماشي متأكد» إذا ما زلت ما تعرفش.",
+    ),
     "answer_recap": _t(
         "Noted: {fact} — {answer}.",
         "Noté : {fact} — {answer}.",
@@ -213,6 +255,12 @@ STRINGS: dict[str, dict[str, str]] = {
         "Je vous pose une question : {topic}.",
         "أطرح عليك سؤالاً واحداً: {topic}.",
         "نسقسيك سؤال واحد: {topic}.",
+    ),
+    "step_confirm": _t(
+        "Checking that answer with you: {topic}.",
+        "Je vérifie cette réponse avec vous : {topic}.",
+        "أتحقق معك من هذا الجواب: {topic}.",
+        "نتأكد معاك من الجواب هذا: {topic}.",
     ),
     "step_answered": _t(
         "Noted your answer on: {topic}.",
@@ -459,6 +507,12 @@ TOPIC_NAMES: dict[str, dict[str, str]] = {
     ),
     "sas": _t("SAS company form", "Forme juridique SAS", "الصيغة القانونية SAS", "الصيغة القانونية SAS"),
     "startup_label": _t("Startup label", "Label Startup", "وسم Startup", "وسم Startup"),
+    "data_sensitive": _t(
+        "Sensitive personal data",
+        "Données personnelles sensibles",
+        "المعطيات الشخصية الحساسة",
+        "المعطيات الشخصية الحساسة",
+    ),
     "data_consent": _t(
         "Explicit consent for personal data",
         "Consentement explicite aux données personnelles",

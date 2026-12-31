@@ -16,7 +16,7 @@ import src.startup_check as sc
 import src.web as web
 from src.agent import StartupLawAgent
 from src.config import Settings
-from src.obligations import ROUTING_TOPIC_LABELS, TOPIC_DUTIES
+from src.obligations import ROUTING_TOPIC_LABELS, TOPIC_DUTIES, detect_topics
 from src.office_ui import OFFICE_PAGE
 from src.startup_check import (
     CheckError,
@@ -98,6 +98,11 @@ CONSULTING_DESC = (
     "I run a consulting firm in Algiers, registered as an EURL. "
     "We do not sell online, collect no personal data and send no marketing."
 )
+MEDICAL_DESC = (
+    "I run a medical app that stores patient health records on AWS. Users pay online."
+)
+CLOTHES_DELIVERY_DESC = "I sell clothes and deliver them to customers."
+BAKERY_DESC = "I have a bakery and deliver orders in Algiers."
 
 
 def _offline() -> Settings:
@@ -205,7 +210,8 @@ def test_online_shop_offline_questionnaire_and_checklist() -> None:
     assert final["fallback_reason"] == "no_key"
     checklist = final["checklist"]
     assert checklist["built_by"] == "code"
-    assert checklist["counts"] == {"applies": 9, "may_apply": 3, "not_covered": 1}
+    assert checklist["counts"] == {"applies": 9, "may_apply": 1, "not_covered": 2}
+    assert sum(checklist["counts"].values()) == len(CHECKLIST_TOPICS) - 2
     assert _section_topics(checklist, "applies") == [
         "ecommerce",
         "company_creation",
@@ -217,17 +223,30 @@ def test_online_shop_offline_questionnaire_and_checklist() -> None:
         "hosting_contract",
         "data_marketing",
     ]
-    assert _section_topics(checklist, "may_apply") == [
-        "auto_entrepreneur",
-        "sas",
-        "startup_label",
-    ]
-    assert _section_topics(checklist, "not_covered") == ["crypto"]
+    assert _section_topics(checklist, "may_apply") == ["auto_entrepreneur"]
+    assert _section_topics(checklist, "not_covered") == ["crypto", "data_sensitive"]
     assert checklist["not_legal_advice"] == BETA_LABELS["en"]
     assert checklist["disclaimer"] == i18n_text("en", "final_disclaimer")
     assert [f["fact_id"] for f in checklist["facts_summary"]] == list(FACT_ORDER)
     assert "Applies to you: 9" in final["message"]
-    assert "May apply" in final["message"] and "3" in final["message"]
+    assert "May apply — ask a lawyer: 1" in final["message"]
+    assert "Not covered: 2" in final["message"]
+
+    # SAS and the Startup label are hidden when the user never mentioned them.
+    all_topics = [
+        item["topic_id"] for section in checklist["sections"] for item in section["items"]
+    ]
+    assert "sas" not in all_topics and "startup_label" not in all_topics
+    # Uncertain items are grouped into short localized sub-sections.
+    may_section = checklist["sections"][1]
+    assert [(g["id"], g["title"], [i["topic_id"] for i in g["items"]]) for g in may_section["groups"]] == [
+        ("company", i18n_text("en", "group_company"), ["auto_entrepreneur"]),
+    ]
+    # "Not covered" no longer says "No specific risk".
+    not_covered_section = checklist["sections"][2]
+    for item in not_covered_section["items"]:
+        assert item["risk"] == "Not assessed as applicable from your answers."
+        assert "No specific risk" not in item["risk"]
 
     ecommerce = next(
         item for item in checklist["sections"][0]["items"] if item["topic_id"] == "ecommerce"
@@ -289,7 +308,7 @@ def test_saas_firebase_extracts_facts_and_skips_irrelevant_questions() -> None:
     final = handle_check_answer(state, _offline(), answer="no")
     assert final["status"] == "checklist"
     checklist = final["checklist"]
-    assert checklist["counts"] == {"applies": 7, "may_apply": 1, "not_covered": 5}
+    assert checklist["counts"] == {"applies": 7, "may_apply": 1, "not_covered": 4}
     assert _section_topics(checklist, "applies") == [
         "ecommerce",
         "data_consent",
@@ -299,12 +318,18 @@ def test_saas_firebase_extracts_facts_and_skips_irrelevant_questions() -> None:
         "data_transfer",
         "hosting_contract",
     ]
-    assert _section_topics(checklist, "may_apply") == ["startup_label"]
+    # Mixed data may include sensitive data: it stays under "May apply" with the Art. 18 warning.
+    assert _section_topics(checklist, "may_apply") == ["data_sensitive"]
+    sensitive = checklist["sections"][1]["items"][0]
+    assert sensitive["topic_id"] == "data_sensitive"
+    assert i18n_text("en", "why_sensitive_mixed").split("{")[0] in sensitive["why"]
+    assert "Art. 18" in sensitive["why"]
+    assert "Art. 18" in sensitive["what"] and "see a lawyer" in sensitive["what"].lower()
+    assert "Art. 57" in sensitive["risk"]
     assert _section_topics(checklist, "not_covered") == [
         "crypto",
         "company_creation",
         "auto_entrepreneur",
-        "sas",
         "data_marketing",
     ]
     summary = {f["fact_id"]: f["value"] for f in checklist["facts_summary"]}
@@ -319,10 +344,11 @@ def test_crypto_idea_builds_single_crypto_item_without_questions() -> None:
     assert res["progress"]["steps_used"] == 0
     assert res["question"] is None
     checklist = res["checklist"]
-    assert checklist["counts"] == {"applies": 1, "may_apply": 0, "not_covered": 12}
+    assert checklist["counts"] == {"applies": 1, "may_apply": 0, "not_covered": 11}
     assert _section_topics(checklist, "applies") == ["crypto"]
     assert _section_topics(checklist, "may_apply") == []
-    assert len(_section_topics(checklist, "not_covered")) == 12
+    assert len(_section_topics(checklist, "not_covered")) == 11
+    assert checklist["sections"][1]["groups"] == []
     crypto = checklist["sections"][0]["items"][0]
     assert "25-10" in crypto["source"]
     assert len(crypto["source_articles"]) >= 2
@@ -350,7 +376,7 @@ def test_incomplete_description_skips_stay_unknown_and_may_apply() -> None:
         res = handle_check_answer(state, _offline(), action="skip")
     assert res["status"] == "checklist"
     checklist = res["checklist"]
-    assert checklist["counts"] == {"applies": 0, "may_apply": 12, "not_covered": 1}
+    assert checklist["counts"] == {"applies": 0, "may_apply": 11, "not_covered": 1}
     assert _section_topics(checklist, "not_covered") == ["crypto"]
     assert state["facts"]["sells_online"] is None
     assert state["facts"]["collects_personal_data"] is None
@@ -374,10 +400,21 @@ def test_incomplete_description_skips_stay_unknown_and_may_apply() -> None:
     for item in may_items:
         assert item["status"] == "may_apply"
         # A skipped answer is described as missing/unclear, never as a "no" answer.
-        if item["topic_id"] not in ("auto_entrepreneur", "sas", "startup_label"):
+        if item["topic_id"] != "auto_entrepreneur":
             assert item["why"].startswith(unanswered_why.split("{")[0])
             assert missing_reason in item["why"]
     assert any(i["topic_id"] == "ecommerce" for i in may_items)
+    # The 11 uncertain items are grouped into short sections: online, company, data.
+    groups = checklist["sections"][1]["groups"]
+    assert [g["id"] for g in groups] == ["online", "company", "data"]
+    assert [g["title"] for g in groups] == [
+        i18n_text("en", "group_online"),
+        i18n_text("en", "group_company"),
+        i18n_text("en", "group_data"),
+    ]
+    grouped_topics = [i["topic_id"] for g in groups for i in g["items"]]
+    assert grouped_topics == [i["topic_id"] for i in may_items]
+    assert "data_sensitive" in [i["topic_id"] for g in groups if g["id"] == "data" for i in g["items"]]
     # The skip steps were shown in plain words.
     assert i18n_text("en", "step_skipped") in res["history"]
     assert i18n_text("en", "step_building") in res["history"]
@@ -403,15 +440,14 @@ def test_not_sure_answers_stay_may_apply_never_no() -> None:
         "company_form",
     ]
     checklist = res["checklist"]
-    assert checklist["counts"] == {"applies": 1, "may_apply": 11, "not_covered": 1}
+    assert checklist["counts"] == {"applies": 1, "may_apply": 10, "not_covered": 1}
     assert _section_topics(checklist, "applies") == ["ecommerce"]
     assert _section_topics(checklist, "not_covered") == ["crypto"]
     may = set(_section_topics(checklist, "may_apply"))
     assert {
         "company_creation",
         "auto_entrepreneur",
-        "sas",
-        "startup_label",
+        "data_sensitive",
         "data_consent",
         "data_declare",
         "data_protect",
@@ -444,16 +480,16 @@ def test_consulting_firm_existing_eurl_no_data_builds_without_questions() -> Non
     assert res["status"] == "checklist"
     assert res["question"] is None
     checklist = res["checklist"]
-    assert checklist["counts"] == {"applies": 0, "may_apply": 1, "not_covered": 12}
+    assert checklist["counts"] == {"applies": 0, "may_apply": 0, "not_covered": 12}
     assert _section_topics(checklist, "applies") == []
-    assert _section_topics(checklist, "may_apply") == ["startup_label"]
+    assert _section_topics(checklist, "may_apply") == []
     not_covered = set(_section_topics(checklist, "not_covered"))
     assert {
         "crypto",
         "ecommerce",
         "company_creation",
         "auto_entrepreneur",
-        "sas",
+        "data_sensitive",
         "data_consent",
         "data_declare",
         "data_protect",
@@ -462,12 +498,217 @@ def test_consulting_firm_existing_eurl_no_data_builds_without_questions() -> Non
         "hosting_contract",
         "data_marketing",
     } == not_covered
-    # The startup label is only a possible choice for an existing EURL, not an automatic duty.
-    label_item = checklist["sections"][1]["items"][0]
-    assert label_item["why"] == i18n_text("en", "why_maybe_choice").format(
-        fact=FACT_LABELS["company_form"]["en"],
-        answer=OPTION_LABELS["company_form"]["eurl_sarl"]["en"],
+    assert "sas" not in not_covered and "startup_label" not in not_covered
+    # No "No specific risk" wording remains, even when every topic is not covered.
+    for item in checklist["sections"][2]["items"]:
+        assert item["risk"] == "Not assessed as applicable from your answers."
+
+
+def test_medical_app_sensitive_data_is_flagged_and_checked_first() -> None:
+    extracted = extract_facts(MEDICAL_DESC)
+    assert extracted["facts"] == {
+        "business_activity": "saas",
+        "sells_online": "yes",
+        "collects_personal_data": "sensitive",
+        "data_hosting": "abroad_cloud",
+        "sends_marketing": None,
+        "company_form": None,
+    }
+    assert extracted["label_intent"] is False
+
+    state = new_check_state(MEDICAL_DESC)
+    res = _drain(state, _offline(), {"sends_marketing": "no", "company_form": "not_created"})
+    checklist = res["checklist"]
+    assert checklist["counts"] == {"applies": 9, "may_apply": 1, "not_covered": 2}
+    assert _section_topics(checklist, "applies") == [
+        "data_sensitive",
+        "ecommerce",
+        "company_creation",
+        "data_consent",
+        "data_declare",
+        "data_protect",
+        "data_dpo",
+        "data_transfer",
+        "hosting_contract",
+    ]
+    assert _section_topics(checklist, "may_apply") == ["auto_entrepreneur"]
+    assert _section_topics(checklist, "not_covered") == ["crypto", "data_marketing"]
+
+    sensitive = checklist["sections"][0]["items"][0]
+    assert sensitive["topic_id"] == "data_sensitive"
+    assert sensitive["status"] == "applies"
+    assert "prohibited" in sensitive["what"].lower()
+    assert "Art. 18" in sensitive["what"]
+    assert "see a lawyer" in sensitive["what"].lower()
+    assert "Art. 57" in sensitive["risk"]
+    assert "2–5 years" in sensitive["risk"]
+    assert "200,000–500,000" in sensitive["risk"]
+    assert sensitive["articles"] == ["18-07 18", "18-07 57"]
+    assert sensitive["source"] == "Law 18-07 (Arts. 18, 57)"
+    assert [(a["law_code"], a["article"]) for a in sensitive["source_articles"]] == [
+        ("18-07", "18"),
+        ("18-07", "57"),
+    ]
+    assert all(a["title"] for a in sensitive["source_articles"])
+    assert [(g["id"], [i["topic_id"] for i in g["items"]]) for g in checklist["sections"][1]["groups"]] == [
+        ("company", ["auto_entrepreneur"])
+    ]
+
+    # The sensitive-data item is first, localized and keeps Arts. 18/57 in all four languages.
+    needles = {
+        "en": ("prohibited", "art. 18", "see a lawyer", "art. 57", "2–5 years", "200,000–500,000"),
+        "fr": ("interdit", "art. 18", "avocat", "art. 57", "2 à 5 ans", "200 000 à 500 000"),
+        "ar": ("محظورة", "المادة 18", "استشر محامياً", "المادة 57", "2 إلى 5 سنوات", "200,000 إلى 500,000"),
+        "ary-dz": ("محظورة", "المادة 18", "استشر محامياً", "المادة 57", "2 إلى 5 سنوات", "200,000 إلى 500,000"),
+    }
+    for lang in LANGS:
+        st = new_check_state(MEDICAL_DESC, language=lang)
+        res = start_check(st, _offline())
+        guard = 0
+        while res["status"] == "question" and guard < 15:
+            guard += 1
+            fid = res["question"]["fact_id"]
+            if fid == "sends_marketing":
+                res = handle_check_answer(st, _offline(), answer="no")
+            elif fid == "company_form":
+                res = handle_check_answer(st, _offline(), answer="not_created")
+            else:
+                res = handle_check_answer(st, _offline(), action="skip")
+        assert res["status"] == "checklist", lang
+        cl = res["checklist"]
+        assert cl["counts"] == {"applies": 9, "may_apply": 1, "not_covered": 2}
+        assert _section_topics(cl, "applies")[0] == "data_sensitive"
+        item = cl["sections"][0]["items"][0]
+        assert item["topic_id"] == "data_sensitive"
+        assert item["title"] == TOPIC_NAMES["data_sensitive"][lang]
+        assert item["articles"] == ["18-07 18", "18-07 57"]
+        assert item["law_code"] == "18-07"
+        assert [(a["law_code"], a["article"]) for a in item["source_articles"]] == [
+            ("18-07", "18"),
+            ("18-07", "57"),
+        ]
+        assert all(a["title"] for a in item["source_articles"])
+        assert "18" in item["what"] and "18" in item["source"] and "57" in item["source"]
+        what_risk = (item["what"] + " " + item["risk"]).lower()
+        for needle in needles[lang]:
+            assert needle.lower() in what_risk, (lang, needle, what_risk)
+        for not_item in cl["sections"][2]["items"]:
+            assert not_item["risk"] == i18n_text(lang, "not_covered_risk")
+
+
+def test_clothing_seller_delivers_and_states_no_data_collected() -> None:
+    deliver = extract_facts(CLOTHES_DELIVERY_DESC)
+    assert deliver["facts"]["business_activity"] == "ecommerce"
+    assert deliver["facts"]["sells_online"] == "yes"
+    assert deliver["facts"]["collects_personal_data"] is None
+
+    for desc in (
+        "I sell clothes online and I don't collect any data.",
+        "I sell clothes online and I don’t collect any data.",
+    ):
+        extracted = extract_facts(desc)
+        assert extracted["facts"]["business_activity"] == "ecommerce"
+        assert extracted["facts"]["sells_online"] == "yes"
+        assert extracted["facts"]["collects_personal_data"] == "none"
+
+    state = new_check_state(CLOTHES_DELIVERY_DESC)
+    res = _drain(
+        state,
+        _offline(),
+        {"collects_personal_data": "none", "company_form": "not_created"},
     )
+    checklist = res["checklist"]
+    assert checklist["counts"] == {"applies": 2, "may_apply": 1, "not_covered": 9}
+    assert _section_topics(checklist, "applies") == ["ecommerce", "company_creation"]
+    assert _section_topics(checklist, "may_apply") == ["auto_entrepreneur"]
+    assert _section_topics(checklist, "not_covered") == [
+        "crypto",
+        "data_sensitive",
+        "data_consent",
+        "data_declare",
+        "data_protect",
+        "data_dpo",
+        "data_transfer",
+        "hosting_contract",
+        "data_marketing",
+    ]
+    assert [(g["id"], [i["topic_id"] for i in g["items"]]) for g in checklist["sections"][1]["groups"]] == [
+        ("company", ["auto_entrepreneur"])
+    ]
+
+    # The explicit "I don't collect any data" statement skips the data questions.
+    state = new_check_state("I sell clothes online and I don't collect any data.")
+    res = start_check(state, _offline())
+    assert res["status"] == "question" and res["question"]["fact_id"] == "company_form"
+    res = handle_check_answer(state, _offline(), answer="not_created")
+    assert res["status"] == "checklist"
+    checklist = res["checklist"]
+    assert checklist["counts"] == {"applies": 2, "may_apply": 1, "not_covered": 9}
+    assert _section_topics(checklist, "applies") == ["ecommerce", "company_creation"]
+    assert _section_topics(checklist, "not_covered")[0:2] == ["crypto", "data_sensitive"]
+    for item in checklist["sections"][2]["items"]:
+        assert item["risk"] == "Not assessed as applicable from your answers."
+
+
+def test_bakery_delivery_is_not_online_selling() -> None:
+    plain = extract_facts("I have a bakery.")
+    assert plain["facts"]["business_activity"] == "other"
+    assert plain["facts"]["sells_online"] is None
+    # Delivering orders is not the same as selling online; the question is still asked.
+    delivery = extract_facts(BAKERY_DESC)
+    assert delivery["facts"]["business_activity"] == "other"
+    assert delivery["facts"]["sells_online"] is None
+    store = extract_facts(
+        "I run a bakery and sell bread and pastries; customers pick up in store."
+    )
+    assert store["facts"]["business_activity"] == "other"
+    assert store["facts"]["sells_online"] is None
+
+    answers = {
+        "sells_online": "no",
+        "collects_personal_data": "contact",
+        "data_hosting": "algeria_self",
+        "sends_marketing": "no",
+        "company_form": "not_created",
+    }
+    for desc in (
+        BAKERY_DESC,
+        "I run a bakery and sell bread and pastries; customers pick up in store.",
+    ):
+        state = new_check_state(desc)
+        res = _drain(state, _offline(), answers)
+        checklist = res["checklist"]
+        assert checklist["counts"] == {"applies": 5, "may_apply": 1, "not_covered": 6}
+        assert _section_topics(checklist, "applies") == [
+            "company_creation",
+            "data_consent",
+            "data_declare",
+            "data_protect",
+            "data_dpo",
+        ]
+        assert _section_topics(checklist, "may_apply") == ["auto_entrepreneur"]
+        assert _section_topics(checklist, "not_covered") == [
+            "crypto",
+            "ecommerce",
+            "data_sensitive",
+            "data_transfer",
+            "hosting_contract",
+            "data_marketing",
+        ]
+        sensitive = next(
+            item
+            for item in checklist["sections"][2]["items"]
+            if item["topic_id"] == "data_sensitive"
+        )
+        assert sensitive["status"] == "not_covered"
+        assert sensitive["risk"] == "Not assessed as applicable from your answers."
+        assert [(g["id"], [i["topic_id"] for i in g["items"]]) for g in checklist["sections"][1]["groups"]] == [
+            ("company", ["auto_entrepreneur"])
+        ]
+        all_topics = [
+            item["topic_id"] for section in checklist["sections"] for item in section["items"]
+        ]
+        assert "sas" not in all_topics and "startup_label" not in all_topics
 
 
 # ---------------------------------------------------------------------------
@@ -534,6 +775,159 @@ def test_extract_facts_and_normalize_answers() -> None:
     assert normalize_answer("business_activity", "something odd") == "other"
     assert normalize_answer("nope", "yes") is None
     assert normalize_answer("sells_online", "   ") is None
+
+
+def test_unsure_statements_are_asked_not_guessed_and_sensitive_wins_over_mixed() -> None:
+    # Free text that sounds unsure is never turned into a firm answer or "no".
+    assert normalize_answer("collects_personal_data", "maybe I collect phone numbers") == "not_sure"
+    assert normalize_answer("collects_personal_data", "probably I collect phone numbers") == "not_sure"
+    assert normalize_answer("sells_online", "maybe") == "not_sure"
+    assert normalize_answer("sends_marketing", "maybe we send SMS") == "not_sure"
+    assert normalize_answer("data_hosting", "probably AWS") == "not_sure"
+    assert normalize_answer("company_form", "je pense EURL") == "not_sure"
+    assert normalize_answer("collects_personal_data", "not sure what I collect") == "not_sure"
+    # Explicit statements are still extracted; raw option keys pass through.
+    assert normalize_answer("collects_personal_data", "I don't collect any data") == "none"
+    assert normalize_answer("collects_personal_data", "we collect no personal data") == "none"
+    assert normalize_answer("company_form", "SAS") == "sas"
+    # Sensitive data wins over any other kind; "mixed" is only for non-sensitive kinds.
+    assert normalize_answer("collects_personal_data", "patient health records and phone numbers") == "sensitive"
+    assert normalize_answer("collects_personal_data", "phone numbers and payments") == "mixed"
+
+    unsure = extract_facts("I sell clothes online and I probably collect phone numbers.")
+    assert unsure["facts"]["business_activity"] == "ecommerce"
+    assert unsure["facts"]["sells_online"] == "yes"
+    assert unsure["facts"]["collects_personal_data"] is None
+    assert unsure["facts"]["data_hosting"] is None
+    mixed = extract_facts("I sell clothes online and maybe I collect phone numbers.")
+    assert mixed["facts"]["collects_personal_data"] is None
+    sensitive = extract_facts("I have an app. We collect health data and phone numbers.")
+    assert sensitive["facts"]["collects_personal_data"] == "sensitive"
+    none = extract_facts("I sell clothes online and don't collect any data.")
+    assert none["facts"]["collects_personal_data"] == "none"
+    # A business that merely sells health/medical products is not assumed to process health data.
+    assert extract_facts("I sell medical equipment online.")["facts"]["collects_personal_data"] is None
+    assert extract_facts("I sell health supplements online.")["facts"]["collects_personal_data"] is None
+    assert normalize_answer("collects_personal_data", "medical records") == "sensitive"
+    assert normalize_answer("collects_personal_data", "patients") == "not_sure"
+
+
+def test_unsure_free_text_answer_is_confirmed_once_before_recording() -> None:
+    label = FACT_LABELS["collects_personal_data"]["en"]
+    state = new_check_state("I sell clothes online.")
+    res = start_check(state, _offline())
+    assert res["status"] == "question"
+    assert res["question"]["fact_id"] == "collects_personal_data"
+    assert "confirm" not in res["question"]
+    assert res["steps"][-1] == i18n_text("en", "step_asking").format(topic=label)
+
+    unsure = handle_check_answer(state, _offline(), answer="maybe I collect phone numbers")
+    assert unsure["status"] == "question"
+    assert unsure["question"]["fact_id"] == "collects_personal_data"
+    assert unsure["question"]["confirm"] is True
+    assert unsure["question"]["text"].startswith(i18n_text("en", "confirm_prompt"))
+    assert unsure["message"] == i18n_text("en", "confirm_prompt")
+    assert unsure["steps"] == [i18n_text("en", "step_confirm").format(topic=label)]
+    assert state["facts"]["collects_personal_data"] is None
+    assert state["confirm_fact"] == "collects_personal_data"
+
+    confirmed = handle_check_answer(state, _offline(), answer="contact")
+    assert confirmed["status"] == "question"
+    assert confirmed["question"]["fact_id"] == "data_hosting"
+    assert "confirm" not in confirmed["question"]
+    assert state["facts"]["collects_personal_data"] == "contact"
+    assert state["confirm_fact"] is None
+    assert confirmed["steps"][0] == i18n_text("en", "step_answered").format(
+        topic=f"{label}: {OPTION_LABELS['collects_personal_data']['contact']['en']}"
+    )
+    assert confirmed["message"] == i18n_text("en", "question_preamble")
+
+    # Choosing "Not sure" on the confirmation keeps the fact uncertain, never "no".
+    state = new_check_state("I sell clothes online.")
+    start_check(state, _offline())
+    handle_check_answer(state, _offline(), answer="maybe I collect phone numbers")
+    nxt = handle_check_answer(state, _offline(), answer="not_sure")
+    assert nxt["status"] == "question"
+    assert nxt["question"]["fact_id"] == "data_hosting"
+    assert "confirm" not in nxt["question"]
+    assert state["facts"]["collects_personal_data"] == "not_sure"
+    assert state["confirm_fact"] is None
+    assert nxt["steps"][0] == i18n_text("en", "step_answered").format(
+        topic=f"{label}: {OPTION_LABELS['collects_personal_data']['not_sure']['en']}"
+    )
+
+    # An explicit "Not sure" button/key is accepted directly, without a confirmation round.
+    state = new_check_state("I sell clothes online.")
+    start_check(state, _offline())
+    direct = handle_check_answer(state, _offline(), answer="not_sure")
+    assert direct["status"] == "question"
+    assert direct["question"]["fact_id"] == "data_hosting"
+    assert "confirm" not in direct["question"]
+    assert state["facts"]["collects_personal_data"] == "not_sure"
+    assert direct["steps"] == [
+        i18n_text("en", "step_answered").format(
+            topic=f"{label}: {OPTION_LABELS['collects_personal_data']['not_sure']['en']}"
+        ),
+        i18n_text("en", "step_asking").format(topic=FACT_LABELS["data_hosting"]["en"]),
+    ]
+
+    # Skipping during confirmation keeps the fact unknown and clears the confirmation.
+    state = new_check_state("I sell clothes online.")
+    start_check(state, _offline())
+    handle_check_answer(state, _offline(), answer="maybe I collect phone numbers")
+    skipped = handle_check_answer(state, _offline(), action="skip")
+    assert skipped["status"] == "question"
+    assert skipped["question"]["fact_id"] == "data_hosting"
+    assert state["facts"]["collects_personal_data"] is None
+    assert state["confirm_fact"] is None
+    assert "collects_personal_data" in state["skipped"]
+
+
+def test_sensitive_data_qa_warns_and_cites_articles_18_and_57_in_four_languages() -> None:
+    agent = StartupLawAgent(_offline())
+    cases = {
+        "en": (
+            "Can my medical app store patient health data?",
+            ("prohibited", "art. 18", "see a lawyer before collecting it"),
+            ("art. 57", "2–5 years", "200,000–500,000"),
+        ),
+        "fr": (
+            "Puis-je collecter des données de santé dans mon application ?",
+            ("interdit", "art. 18", "consultez un avocat"),
+            ("art. 57", "2 à 5 ans", "200 000 à 500 000"),
+        ),
+        "ar": (
+            "هل يمكنني جمع بيانات صحية عن الزبائن في تطبيقي؟",
+            ("محظورة", "المادة 18", "استشر محامياً"),
+            ("المادة 57", "2 إلى 5 سنوات", "200,000 إلى 500,000"),
+        ),
+        "ary-dz": (
+            "واش نقدر نجمع بيانات صحية على الزبائن؟",
+            ("محظورة", "المادة 18", "استشر محامياً"),
+            ("المادة 57", "2 إلى 5 سنوات", "200,000 إلى 500,000"),
+        ),
+    }
+    for lang, (question, first_needles, third_needles) in cases.items():
+        assert detect_topics(question)[0] == "data_sensitive", (lang, detect_topics(question))
+        response = agent.ask(question, history=[])
+        assert response.language == lang
+        assert response.refused is False
+        lines = response.answer.splitlines()
+        assert len(lines) == 4, (lang, response.answer)
+        first = lines[0].lower()
+        third = lines[2].lower()
+        for needle in first_needles:
+            assert needle.lower() in first, (lang, needle, lines[0])
+        for needle in third_needles:
+            assert needle.lower() in third, (lang, needle, lines[2])
+        assert any("18-07 (Art. 18)" in c for c in response.citations), (lang, response.citations)
+        assert any("18-07 (Art. 57)" in c for c in response.citations), (lang, response.citations)
+        assert "18" in lines[3] and "57" in lines[3], (lang, lines[3])
+    # A health-data question that also mentions foreign hosting routes to sensitive data first.
+    assert detect_topics("Can I store health data on AWS?")[0] == "data_sensitive"
+    # Selling medical equipment is not a sensitive-data question.
+    assert "data_sensitive" not in detect_topics("Can I sell medical equipment online?")
+    assert "data_sensitive" not in detect_topics("Puis-je vendre du matériel médical en ligne ?")
 
 
 def test_parse_action_accepts_only_fixed_shapes_and_strips_extra_text() -> None:
@@ -629,8 +1023,12 @@ def test_i18n_is_complete_and_fixed_lists_stay_consistent() -> None:
     # included in the lookup vocabulary the model may use.
     assert set(LOOKUP_TOPICS) <= set(ROUTING_TOPIC_LABELS)
     assert set(CHECKLIST_TOPICS) <= set(LOOKUP_TOPICS)
-    assert len(LOOKUP_TOPICS) == len(set(LOOKUP_TOPICS)) == 27
-    assert len(CHECKLIST_TOPICS) == len(set(CHECKLIST_TOPICS)) == 13
+    assert len(LOOKUP_TOPICS) == len(set(LOOKUP_TOPICS)) == 28
+    assert len(CHECKLIST_TOPICS) == len(set(CHECKLIST_TOPICS)) == 14
+    for key in ("group_online", "group_company", "group_data", "group_crypto", "confirm_prompt"):
+        assert set(STRINGS[key]) == set(LANGS)
+        for lang in LANGS:
+            assert STRINGS[key][lang].strip()
 
 
 def test_checklist_fields_are_localized_and_source_curated_in_four_languages() -> None:
@@ -652,8 +1050,9 @@ def test_checklist_fields_are_localized_and_source_curated_in_four_languages() -
         assert checklist["built_by"] == "code"
         assert checklist["not_legal_advice"] == BETA_LABELS[lang]
         assert checklist["disclaimer"] == i18n_text(lang, "final_disclaimer")
-        assert checklist["counts"] == {"applies": 9, "may_apply": 3, "not_covered": 1}
-        assert sum(checklist["counts"].values()) == len(CHECKLIST_TOPICS)
+        assert checklist["counts"] == {"applies": 9, "may_apply": 1, "not_covered": 2}
+        # sas and startup_label are hidden unless relevant (2 topics hidden here).
+        assert sum(checklist["counts"].values()) == len(CHECKLIST_TOPICS) - 2
         assert [s["id"] for s in checklist["sections"]] == [
             "applies",
             "may_apply",
@@ -667,11 +1066,13 @@ def test_checklist_fields_are_localized_and_source_curated_in_four_languages() -
                 assert item["title"] == TOPIC_NAMES[topic][lang]
                 assert item["what"] and item["why"] and item["risk"] and item["source"]
                 assert item["status"] == section["id"]
-                assert item["source"] == (duty.refs_text(lang) or duty.law_code)
+                assert item["source"] == (duty.checklist_refs_text(lang) or duty.law_code)
                 assert item["law_code"] == duty.law_code
-                assert item["articles"] == [f"{law} {art}" for law, art in duty.articles]
+                assert item["articles"] == [
+                    f"{law} {art}" for law, art in duty.checklist_articles()
+                ]
                 assert item["portals"] == list(duty.portals)
-                expected_articles = {(law, art) for law, art in duty.articles}
+                expected_articles = {(law, art) for law, art in duty.checklist_articles()}
                 for art in item["source_articles"]:
                     assert (art["law_code"], art["article"]) in expected_articles
                     assert art["title"]
@@ -679,9 +1080,23 @@ def test_checklist_fields_are_localized_and_source_curated_in_four_languages() -
                     assert item["what"] == i18n_text(lang, "not_covered_what")
                     assert item["risk"] == i18n_text(lang, "not_covered_risk")
                 else:
-                    expected_what, expected_risk = duty.text(lang)
+                    expected_what, expected_risk = duty.checklist_text(lang)
                     assert item["what"] == expected_what
                     assert item["risk"] == expected_risk
+            # Uncertain items are grouped under localized, non-empty sub-sections.
+            if section["id"] == "may_apply":
+                groups = section["groups"]
+                assert groups, lang
+                assert [g["id"] for g in groups] == [
+                    gid for gid in ("online", "company", "data", "crypto")
+                    if any(g["id"] == gid for g in groups)
+                ]
+                assert sorted(i["topic_id"] for g in groups for i in g["items"]) == sorted(
+                    i["topic_id"] for i in section["items"]
+                )
+                for group in groups:
+                    assert group["title"] == i18n_text(lang, f"group_{group['id']}")
+                    assert group["items"]
         summary = checklist["facts_summary"]
         assert len(summary) == len(FACT_ORDER)
         for row in summary:
@@ -785,7 +1200,7 @@ def test_agent_loop_asks_question_then_builds_from_mocked_gemini(monkeypatch) ->
     assert final["steps"][0] == i18n_text("en", "step_answered").format(
         topic=f"{FACT_LABELS['collects_personal_data']['en']}: {OPTION_LABELS['collects_personal_data']['contact']['en']}"
     )
-    assert final["checklist"]["counts"] == {"applies": 5, "may_apply": 7, "not_covered": 1}
+    assert final["checklist"]["counts"] == {"applies": 5, "may_apply": 5, "not_covered": 2}
     assert _section_topics(final["checklist"], "applies") == [
         "ecommerce",
         "data_consent",
@@ -793,6 +1208,7 @@ def test_agent_loop_asks_question_then_builds_from_mocked_gemini(monkeypatch) ->
         "data_protect",
         "data_dpo",
     ]
+    assert _section_topics(final["checklist"], "not_covered") == ["crypto", "data_sensitive"]
     # Final answer observation included the structured answer, not a free-form model duty.
     assert "collects_personal_data with value contact" in calls[-1]["messages"][-1]["content"]
 
@@ -834,7 +1250,7 @@ def test_mocked_gemini_scenarios_online_shop_saas_crypto_and_incomplete(monkeypa
     assert res["mode"] == "agent" and res["fallback"] is False
     assert len(calls) == 4
     assert state["steps_used"] == 4
-    assert res["checklist"]["counts"] == {"applies": 9, "may_apply": 3, "not_covered": 1}
+    assert res["checklist"]["counts"] == {"applies": 9, "may_apply": 1, "not_covered": 2}
     assert _section_topics(res["checklist"], "applies") == [
         "ecommerce",
         "company_creation",
@@ -846,7 +1262,8 @@ def test_mocked_gemini_scenarios_online_shop_saas_crypto_and_incomplete(monkeypa
         "hosting_contract",
         "data_marketing",
     ]
-    assert _section_topics(res["checklist"], "not_covered") == ["crypto"]
+    assert _section_topics(res["checklist"], "may_apply") == ["auto_entrepreneur"]
+    assert _section_topics(res["checklist"], "not_covered") == ["crypto", "data_sensitive"]
 
     # SaaS using Firebase: only marketing is missing; answering "no" excludes marketing.
     state, res, calls = _run_scripted_check(
@@ -862,17 +1279,16 @@ def test_mocked_gemini_scenarios_online_shop_saas_crypto_and_incomplete(monkeypa
     assert res["mode"] == "agent" and res["fallback"] is False
     assert len(calls) == 2
     checklist = res["checklist"]
-    assert checklist["counts"] == {"applies": 7, "may_apply": 1, "not_covered": 5}
+    assert checklist["counts"] == {"applies": 7, "may_apply": 1, "not_covered": 4}
     assert "data_transfer" in _section_topics(checklist, "applies")
     assert "data_marketing" not in _section_topics(checklist, "applies")
     assert _section_topics(checklist, "not_covered") == [
         "crypto",
         "company_creation",
         "auto_entrepreneur",
-        "sas",
         "data_marketing",
     ]
-    assert _section_topics(checklist, "may_apply") == ["startup_label"]
+    assert _section_topics(checklist, "may_apply") == ["data_sensitive"]
 
     # Crypto idea: in scope, the model builds immediately and code applies only the ban.
     state, res, calls = _run_scripted_check(
@@ -884,9 +1300,9 @@ def test_mocked_gemini_scenarios_online_shop_saas_crypto_and_incomplete(monkeypa
     assert res["status"] == "checklist"
     assert res["mode"] == "agent" and res["fallback"] is False
     assert len(calls) == 1
-    assert res["checklist"]["counts"] == {"applies": 1, "may_apply": 0, "not_covered": 12}
+    assert res["checklist"]["counts"] == {"applies": 1, "may_apply": 0, "not_covered": 11}
     assert _section_topics(res["checklist"], "applies") == ["crypto"]
-    assert len(_section_topics(res["checklist"], "not_covered")) == 12
+    assert len(_section_topics(res["checklist"], "not_covered")) == 11
 
     # Incomplete description: the model asks the missing fact; skipping it stays unknown.
     state, res, calls = _run_scripted_check(
@@ -903,9 +1319,10 @@ def test_mocked_gemini_scenarios_online_shop_saas_crypto_and_incomplete(monkeypa
     assert len(calls) == 2
     assert state["skipped"] == ["sells_online"]
     checklist = res["checklist"]
-    assert checklist["counts"] == {"applies": 0, "may_apply": 12, "not_covered": 1}
+    assert checklist["counts"] == {"applies": 0, "may_apply": 11, "not_covered": 1}
     assert _section_topics(checklist, "not_covered") == ["crypto"]
     assert "ecommerce" in _section_topics(checklist, "may_apply")
+    assert "data_sensitive" in _section_topics(checklist, "may_apply")
     ecommerce = next(
         item for item in checklist["sections"][1]["items"] if item["topic_id"] == "ecommerce"
     )
@@ -1036,7 +1453,7 @@ def test_agent_step_limit_auto_builds_checklist(monkeypatch) -> None:
     assert res["question"] is None
     checklist = res["checklist"]
     assert checklist["built_by"] == "code"
-    assert checklist["counts"] == {"applies": 1, "may_apply": 11, "not_covered": 1}
+    assert checklist["counts"] == {"applies": 1, "may_apply": 10, "not_covered": 1}
     assert _section_topics(checklist, "applies") == ["ecommerce"]
 
 
@@ -1087,7 +1504,7 @@ def test_agent_skip_and_repeated_question_are_plain_steps(monkeypatch) -> None:
     assert skipped["steps"][2] == i18n_text("en", "step_building")
     assert skipped["progress"]["steps_used"] == 3
     checklist = skipped["checklist"]
-    assert checklist["counts"] == {"applies": 1, "may_apply": 11, "not_covered": 1}
+    assert checklist["counts"] == {"applies": 1, "may_apply": 10, "not_covered": 1}
     data_items = [
         item
         for section in checklist["sections"][1:]
@@ -1122,7 +1539,7 @@ def test_agent_build_now_finishes_without_new_model_call(monkeypatch) -> None:
     assert final["steps"][0] == i18n_text("en", "step_build_now")
     assert final["steps"][-1] == i18n_text("en", "step_building")
     assert final["checklist"]["built_by"] == "code"
-    assert final["checklist"]["counts"] == {"applies": 1, "may_apply": 11, "not_covered": 1}
+    assert final["checklist"]["counts"] == {"applies": 1, "may_apply": 10, "not_covered": 1}
     with pytest.raises(CheckError):
         handle_check_answer(state, _gemini(), answer="contact")
 
@@ -1217,13 +1634,13 @@ def test_checklist_never_uses_model_text_and_ignores_extra_json_keys(monkeypatch
             duty = TOPIC_DUTIES[topic]
             assert item["title"] == TOPIC_NAMES[topic]["en"]
             assert item["why"]
-            assert item["source"] == (duty.refs_text("en") or duty.law_code)
+            assert item["source"] == (duty.checklist_refs_text("en") or duty.law_code)
             if section["id"] == "not_covered":
                 assert item["what"] == i18n_text("en", "not_covered_what")
                 assert item["risk"] == i18n_text("en", "not_covered_risk")
             else:
-                assert item["what"] == duty.text("en")[0]
-                assert item["risk"] == duty.text("en")[1]
+                assert item["what"] == duty.checklist_text("en")[0]
+                assert item["risk"] == duty.checklist_text("en")[1]
             assert marker not in json.dumps(item, ensure_ascii=False)
 
 
@@ -1351,7 +1768,7 @@ def test_http_check_full_flow_validation_localization_and_reset() -> None:
         )
         assert status == 200
         assert data["status"] == "checklist"
-        assert data["checklist"]["counts"] == {"applies": 9, "may_apply": 3, "not_covered": 1}
+        assert data["checklist"]["counts"] == {"applies": 9, "may_apply": 1, "not_covered": 2}
         assert data["checklist"]["built_by"] == "code"
         assert data["checklist"]["not_legal_advice"] == BETA_LABELS["en"]
         assert set(data) == PAYLOAD_KEYS
@@ -1450,7 +1867,7 @@ def test_http_check_agent_mode_with_mocked_gemini(monkeypatch) -> None:
         assert data["fallback"] is False
         assert data["checklist"]["built_by"] == "code"
         assert "MODEL_MARKER" not in raw
-        assert data["checklist"]["counts"] == {"applies": 5, "may_apply": 7, "not_covered": 1}
+        assert data["checklist"]["counts"] == {"applies": 5, "may_apply": 5, "not_covered": 2}
         assert len(calls) == 2
         assert calls[0]["settings"].provider == "gemini"
 

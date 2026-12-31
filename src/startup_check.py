@@ -100,6 +100,7 @@ def new_check_state(description: str, language: str | None = None) -> dict[str, 
         "skipped": [],
         "label_intent": False,
         "pending_fact": None,
+        "confirm_fact": None,
         "steps_used": 0,
         "model_calls": 0,
         "invalid_replies": 0,
@@ -169,7 +170,11 @@ def _payload(state: dict[str, Any], steps: list[str]) -> dict[str, Any]:
 
     if status == "question":
         fid = state["pending_fact"]
-        payload["message"] = i18n.text(lang, "question_preamble")
+        confirming = state.get("confirm_fact") == fid
+        if confirming:
+            payload["message"] = i18n.text(lang, "confirm_prompt")
+        else:
+            payload["message"] = i18n.text(lang, "question_preamble")
         payload["question"] = {
             "fact_id": fid,
             "text": i18n.question_text(lang, fid),
@@ -179,6 +184,11 @@ def _payload(state: dict[str, Any], steps: list[str]) -> dict[str, Any]:
             ],
             "allow_free_text": True,
         }
+        if confirming:
+            payload["question"]["confirm"] = True
+            payload["question"]["text"] = (
+                i18n.text(lang, "confirm_prompt") + " " + payload["question"]["text"]
+            )
     elif status == "checklist":
         checklist = state.get("checklist") or {}
         payload["checklist"] = checklist
@@ -196,13 +206,21 @@ def _payload(state: dict[str, Any], steps: list[str]) -> dict[str, Any]:
     return payload
 
 
-def _ask_fact(state: dict[str, Any], fact_id: str, steps: list[str]) -> dict[str, Any]:
+def _ask_fact(
+    state: dict[str, Any],
+    fact_id: str,
+    steps: list[str],
+    *,
+    confirm: bool = False,
+) -> dict[str, Any]:
     lang = state["language"]
     state["pending_fact"] = fact_id
+    state["confirm_fact"] = fact_id if confirm else None
+    key = "step_confirm" if confirm else "step_asking"
     _record(
         state,
         steps,
-        i18n.text(lang, "step_asking").format(topic=i18n.fact_label(lang, fact_id)),
+        i18n.text(lang, key).format(topic=i18n.fact_label(lang, fact_id)),
     )
     return _payload(state, steps)
 
@@ -447,6 +465,7 @@ def _next_needed_fact(state: dict[str, Any]) -> str | None:
 def _finish_checklist(state: dict[str, Any], steps: list[str]) -> dict[str, Any]:
     lang = state["language"]
     state["pending_fact"] = None
+    state["confirm_fact"] = None
     state["checklist"] = build_checklist(state)
     state["stage"] = "done"
     state["final"] = {"status": "checklist"}
@@ -457,6 +476,7 @@ def _finish_checklist(state: dict[str, Any], steps: list[str]) -> dict[str, Any]
 
 def _finish_out_of_scope(state: dict[str, Any], steps: list[str]) -> dict[str, Any]:
     state["pending_fact"] = None
+    state["confirm_fact"] = None
     state["stage"] = "done"
     state["final"] = {"status": "out_of_scope"}
     return _payload(state, steps)
@@ -465,6 +485,7 @@ def _finish_out_of_scope(state: dict[str, Any], steps: list[str]) -> dict[str, A
 def _finish_refused(state: dict[str, Any], steps: list[str]) -> dict[str, Any]:
     lang = state["language"]
     state["pending_fact"] = None
+    state["confirm_fact"] = None
     state["stage"] = "done"
     state["refusal"] = build_refusal_message(lang)
     state["final"] = {"status": "refused"}
@@ -530,6 +551,7 @@ def handle_check_answer(
 
     if action == "build":
         state["pending_fact"] = None
+        state["confirm_fact"] = None
         _record(state, steps, i18n.text(lang, "step_build_now"))
         return _finish_checklist(state, steps)
 
@@ -543,6 +565,7 @@ def handle_check_answer(
             skipped.append(target)
         state["skipped"] = skipped
         state["pending_fact"] = None
+        state["confirm_fact"] = None
         _record(state, steps, i18n.text(lang, "step_skipped"))
         if state["mode"] == "agent":
             _append_agent(
@@ -562,13 +585,24 @@ def handle_check_answer(
     if is_evasion_request(text):
         return _finish_refused(state, steps)
 
+    raw_is_option = text in OPTION_KEYS[target]
     value = normalize_answer(target, text)
     if value is None or value not in OPTION_KEYS[target]:
         value = "other" if target == "business_activity" else "not_sure"
+    # A free-text answer that sounds unsure is not silently recorded as a firm
+    # answer (and never as "no"): ask the user to confirm it once. Choosing
+    # "Not sure" explicitly is accepted as-is.
+    if (
+        value == "not_sure"
+        and not raw_is_option
+        and state.get("confirm_fact") != target
+    ):
+        return _ask_fact(state, target, steps, confirm=True)
     state["facts"][target] = value
     skipped = [f for f in (state.get("skipped") or []) if f != target]
     state["skipped"] = skipped
     state["pending_fact"] = None
+    state["confirm_fact"] = None
     label = i18n.option_label(lang, target, value)
     _record(
         state,
@@ -616,7 +650,7 @@ def _source_articles(duty: Duty, lang: str) -> list[dict[str, str]]:
     """Existing article records behind a duty, for the checklist source block."""
     index = _article_index()
     out: list[dict[str, str]] = []
-    for law_code, article in duty.articles:
+    for law_code, article in duty.checklist_articles():
         art = index.get((law_code, article))
         if art is None:
             continue
@@ -752,6 +786,19 @@ def _classify_topic(
 
     ds = _data_status(facts)
 
+    if topic == "data_sensitive":
+        # Sensitive data is prohibited unless an Art. 18 exception applies.
+        # Only an explicit "sensitive" answer makes it apply; "mixed" and
+        # unanswered/uncertain answers stay in "may apply" so the user is sent
+        # to a lawyer before collecting anything.
+        if collects == "sensitive":
+            return "applies", [("collects_personal_data", collects)], ""
+        if collects == "mixed":
+            return "may_apply", [("collects_personal_data", collects)], "sensitive_mixed"
+        if ds in ("unknown", "uncertain"):
+            return "may_apply", _data_uncertain_refs(facts), "sensitive_maybe"
+        return "not_covered", [("collects_personal_data", collects)], ""
+
     if topic in ("data_consent", "data_declare", "data_protect", "data_dpo"):
         if ds == "yes":
             return "applies", [("collects_personal_data", collects)], ""
@@ -812,6 +859,41 @@ def _classify_topic(
     return "not_covered", [], ""
 
 
+_GROUP_ORDER: tuple[str, ...] = ("online", "company", "data", "crypto")
+_GROUP_TITLE_KEYS: dict[str, str] = {
+    "online": "group_online",
+    "company": "group_company",
+    "data": "group_data",
+    "crypto": "group_crypto",
+}
+
+
+def _group_for_topic(topic: str) -> str:
+    if topic == "ecommerce":
+        return "online"
+    if topic in ("company_creation", "auto_entrepreneur", "sas", "startup_label"):
+        return "company"
+    if topic == "crypto":
+        return "crypto"
+    return "data"
+
+
+def _may_apply_groups(lang: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Group the uncertain items into a few short localized sub-sections."""
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for item in items:
+        grouped.setdefault(_group_for_topic(item["topic_id"]), []).append(item)
+    return [
+        {
+            "id": gid,
+            "title": i18n.text(lang, _GROUP_TITLE_KEYS[gid]),
+            "items": grouped[gid],
+        }
+        for gid in _GROUP_ORDER
+        if grouped.get(gid)
+    ]
+
+
 def build_checklist(state: dict[str, Any]) -> dict[str, Any]:
     """Build the full localized checklist from curated duty/article records.
 
@@ -822,6 +904,11 @@ def build_checklist(state: dict[str, Any]) -> dict[str, Any]:
     lang = state["language"]
     facts = dict(state.get("facts") or {})
     label_intent = bool(state.get("label_intent"))
+    # SAS and the Startup label are only shown when the user actually mentions
+    # them or already has that form; crypto keeps its one-item ban checklist.
+    show_label_topics = facts.get("business_activity") != "crypto" and (
+        label_intent or facts.get("company_form") == "sas"
+    )
 
     buckets: dict[str, list[dict[str, Any]]] = {
         "applies": [],
@@ -830,9 +917,11 @@ def build_checklist(state: dict[str, Any]) -> dict[str, Any]:
     }
 
     for topic in CHECKLIST_TOPICS:
+        if topic in ("sas", "startup_label") and not show_label_topics:
+            continue
         duty = TOPIC_DUTIES[topic]
         status, refs, special = _classify_topic(topic, facts, label_intent)
-        must_text, risk_text = duty.text(lang)
+        must_text, risk_text = duty.checklist_text(lang)
 
         if status == "applies":
             why = (
@@ -843,7 +932,12 @@ def build_checklist(state: dict[str, Any]) -> dict[str, Any]:
             what = must_text
             risk = risk_text
         elif status == "may_apply":
-            why = _why(lang, "why_maybe_choice" if special == "choice" else "why_maybe", refs)
+            if special == "sensitive_mixed":
+                why = _why(lang, "why_sensitive_mixed", refs)
+            elif special == "sensitive_maybe":
+                why = _why(lang, "why_sensitive_maybe", refs)
+            else:
+                why = _why(lang, "why_maybe_choice" if special == "choice" else "why_maybe", refs)
             what = must_text
             risk = risk_text
         else:
@@ -862,13 +956,18 @@ def build_checklist(state: dict[str, Any]) -> dict[str, Any]:
             "what": what,
             "why": why,
             "risk": risk,
-            "source": duty.refs_text(lang) or duty.law_code,
+            "source": duty.checklist_refs_text(lang) or duty.law_code,
             "law_code": duty.law_code,
-            "articles": [f"{law} {art}" for law, art in duty.articles],
+            "articles": [f"{law} {art}" for law, art in duty.checklist_articles()],
             "source_articles": _source_articles(duty, lang),
             "portals": list(duty.portals),
         }
         buckets[status].append(item)
+
+    if any(item["topic_id"] == "data_sensitive" for item in buckets["applies"]):
+        buckets["applies"].sort(
+            key=lambda item: 0 if item["topic_id"] == "data_sensitive" else 1
+        )
 
     sections = [
         {
@@ -880,6 +979,7 @@ def build_checklist(state: dict[str, Any]) -> dict[str, Any]:
             "id": "may_apply",
             "title": i18n.text(lang, "section_may_apply"),
             "items": buckets["may_apply"],
+            "groups": _may_apply_groups(lang, buckets["may_apply"]),
         },
         {
             "id": "not_covered",

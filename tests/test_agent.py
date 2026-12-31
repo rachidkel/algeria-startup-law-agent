@@ -617,8 +617,8 @@ def test_manifest_and_docs_use_honest_review_status() -> None:
     assert "last_verified" not in manifest
 
     review = manifest["source_review"]
-    assert review["article_records_total"] == 39
-    assert review["article_records_compared_with_joradp"] == 36
+    assert review["article_records_total"] == 41
+    assert review["article_records_compared_with_joradp"] == 38
     assert review["article_records_not_compared_with_joradp"] == 3
     compared = " ".join(review["compared_with_joradp"])
     not_compared = " ".join(review["not_compared_with_joradp"])
@@ -683,9 +683,11 @@ def test_manifest_and_docs_use_honest_review_status() -> None:
         "22/22 golden questions",
         "37 article records",
         "34 compared with official JORADP texts",
+        "39 article records",
+        "36 compared with official JORADP texts",
     ):
         assert stale not in readme, stale
-    assert "39" in readme and "36" in readme
+    assert "41" in readme and "38" in readme
     assert "34 retrieval chunks" in readme
     assert "37-question golden" in readme or "37 golden" in readme
     assert "25-10" in readme

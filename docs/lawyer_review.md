@@ -3,7 +3,7 @@
 This file is a hand-off checklist for a qualified Algerian lawyer. It is **not** a legal opinion and does not mean that a lawyer has reviewed or approved the assistant. Its purpose is to list every legal claim the assistant can rely on, the article it comes from, and whether that claim has actually been compared with the official text.
 
 - Corpus snapshot: `knowledge/manifest.json` (`last_reviewed: 2026-12-23`).
-- Article records: **39 total** — **36 compared with official JORADP texts** (including the two Law No. 25-10 crypto-ban articles) and **3 secondary summaries not compared with JORADP**.
+- Article records: **41 total** — **38 compared with official JORADP texts** (including the two Law No. 25-10 crypto-ban articles) and **3 secondary summaries not compared with JORADP**.
 - **Status rule:** a claim is marked `Compared with JORADP` only where the corpus record or curated guide was compared with the official JORADP text as recorded in the manifest. Everything else is marked as not compared. Nothing in this file should be described as "verified" unless it has that status.
 - "Official-text check" below records the current corpus status. A lawyer should still confirm the current consolidated text, any later amendments, and how the rule applies to the specific startup.
 
@@ -18,7 +18,7 @@ This file is a hand-off checklist for a qualified Algerian lawyer. It is **not**
 
 ## 1. Personal data protection — Law No. 18-07 (10 June 2018) and Law No. 25-11 (24 July 2025)
 
-Both laws are recorded in `knowledge/manifest.json` as compared with official JORADP texts (Law 18-07: 18 article records; Law 25-11: 4 article records plus the described amendments).
+Both laws are recorded in `knowledge/manifest.json` as compared with official JORADP texts (Law 18-07: 20 article records; Law 25-11: 4 article records plus the described amendments).
 
 | # | Legal claim relied on by the assistant | Article / source | Official-text check | Notes for the lawyer |
 | --- | --- | --- | --- | --- |
@@ -45,6 +45,8 @@ Both laws are recorded in `knowledge/manifest.json` as compared with official JO
 | 21 | Law 25-11 Art. 3 inserts Law 18-07 Art. 27 bis: ANPDP regional control and audit poles. | Law 25-11, Art. 3 | **Compared with JORADP** | — |
 | 22 | Law 25-11 Art. 6 inserts Title V bis (Arts. 45 bis–45 bis 14) applying only to law-enforcement/public-security processing, including DPIA (Art. 45 bis 6) and 5-day breach notification (Art. 45 bis 8). | Law 25-11, Arts. 6 and 45 bis 8 | **Compared with JORADP** | The 5-day deadline is **not** the general startup deadline and does not replace Art. 43. |
 | 23 | Law 25-11 Art. 7 repeals Law 18-07 Arts. 10 and 11. | Law 25-11, Art. 7 | **Compared with JORADP** | — |
+| 23 quater | **Sensitive data prohibition:** processing sensitive data (racial/ethnic origin, political opinions, religious/philosophical convictions, trade-union membership, health including genetic data — Art. 3) is prohibited unless an Art. 18 exception applies: indispensable public-interest reasons to guarantee the controller's legal/statutory functions, express consent, a legal provision, ANPDP authorisation, or the listed cases (vital interests of a person unable to consent; non-profit political/philosophical/religious/trade-union body for members/regular contacts without third-party disclosure; data manifestly made public with consent inferable from statements; exclusively recognising, exercising or defending a legal claim; genetic data processed by others than physicians/biologists for preventive medicine, diagnosis, care or treatment), with the law's safeguards remaining guaranteed. | Law 18-07, Arts. 3 and 18 | **Compared with JORADP** | Sensitive-data processing is prohibited by default; the assistant tells the user to see a lawyer before collecting sensitive data. Confirm with the lawyer which Art. 18 exception, if any, covers a specific startup. Law 25-11 did not amend Art. 18. |
+| 23 quinquies | **Sensitive-data penalty:** processing sensitive data without the data subject's express consent and outside the cases provided by law is punished by imprisonment of 2–5 years and a fine of 200,000–500,000 DZD. | Law 18-07, Art. 57 | **Compared with JORADP** | Art. 57 is the specific penalty for Art. 18 violations; general Art. 55/56 penalties may also be relevant depending on the breach. |
 
 ## 1 bis. Virtual assets and crypto — Law No. 25-10 (24 July 2025)
 

@@ -44,6 +44,7 @@ CHECKLIST_TOPICS: tuple[str, ...] = (
     "auto_entrepreneur",
     "sas",
     "startup_label",
+    "data_sensitive",
     "data_consent",
     "data_declare",
     "data_protect",
@@ -63,6 +64,7 @@ LOOKUP_TOPICS: tuple[str, ...] = (
     "scaleup",
     "ecommerce",
     "auto_entrepreneur",
+    "data_sensitive",
     "data_db",
     "data_consent",
     "data_declare",
@@ -89,7 +91,9 @@ ACTIONS: tuple[str, ...] = ("ask_question", "lookup_topic", "build_checklist", "
 
 
 def norm(text: str) -> str:
-    return normalize_arabic_and_latin(text or "")
+    # Normalize curly apostrophes first so "don't" and "don’t" behave the same.
+    text = (text or "").replace("\u2019", "'").replace("\u2018", "'")
+    return normalize_arabic_and_latin(text)
 
 
 def has_term(norm_text: str, term: str) -> bool:
@@ -130,7 +134,8 @@ _ECOMMERCE = (
 _SAAS = (
     "saas", "software as a service", "mobile app", "mobile application", "web app",
     "web application", "application mobile", "appli", "logiciel", "software",
-    "platform", "plateforme", "application web", "app", "apps",
+    "platform", "plateforme", "application web", "application", "applications",
+    "app", "apps",
     "تطبيق", "تطبيق هاتف", "منصة", "منصة رقمية", "برمجيات", "برنامج", "تطبيق ويب",
     "تطبيق موبايل", "ابليكاسيون",
 )
@@ -143,7 +148,9 @@ _SERVICES = (
 _OTHER_BUSINESS = (
     "business", "startup", "start-up", "company", "shop", "store", "bakery", "restaurant",
     "cafe", "boutique", "magasin", "entreprise", "société", "societe", "projet", "commerce",
-    "مشروع", "شركة", "محل", "متجر", "مؤسسة", "نشاط", "ستارتاب", "بيزنس", "مخبزة", "مطعم",
+    "boulangerie", "pâtisserie", "patisserie",
+    "مشروع", "شركة", "محل", "متجر", "مؤسسة", "نشاط", "ستارتاب", "بيزنس", "مخبزة", "مخبز",
+    "مطعم",
 )
 
 _ONLINE_NO = (
@@ -160,6 +167,37 @@ _ONLINE_YES = _ECOMMERCE + (
     "أونلاين", "اونلاين", "عبر الإنترنت", "عبر الانترنت",
 )
 
+# Clear "I sell ... and deliver" statements count as online selling. Bare
+# "deliver" alone is not enough: both a selling verb and a delivery signal are
+# required, and explicit "no delivery" statements cancel the inference.
+_SELL_VERBS = (
+    "sell", "sells", "selling", "sold", "resell", "resells", "reselling",
+    "sale", "sales",
+    "vend", "vends", "vendons", "vendre", "vente", "ventes", "revend", "revends",
+    "revendre", "revendent",
+    # Arabic: avoid bare "بيع" (it is a substring of "طبيعي" / natural).
+    "نبيع", "تبيع", "يبيع", "أبيع", "البيع", "بيع ", "نبيعو", "تبيعو", "يبيعو",
+    "كنبيع", "كنبيعو", "رانا نبيعو",
+)
+_DELIVERY_TERMS = (
+    "deliver", "delivers", "delivering", "delivery", "deliveries",
+    "home delivery", "door to door", "ship", "ships", "shipping", "shipped",
+    "livraison", "livraisons", "livrer", "livre", "livres", "livrons", "livree",
+    "livrés", "à domicile", "a domicile",
+    "توصيل", "التوصيل", "نوصل", "يوصل", "نوصلو", "توصيلو", "بالتوصيل",
+    "للمنزل", "للدار", "حتي للدار",
+)
+_NO_DELIVERY = (
+    "no delivery", "don't deliver", "do not deliver", "don't do delivery",
+    "without delivery", "no shipping", "don't ship", "do not ship",
+    "pickup only", "pick up only", "in-store pickup", "no home delivery",
+    "pas de livraison", "sans livraison", "ne livre pas", "ne livrons pas",
+    "ne livrer pas", "retrait en magasin", "retrait sur place",
+    "ما نوصلوش", "ما نوصلو", "ما نوصليوش", "بلا توصيل", "بدون توصيل",
+    "ما نديروش توصيل", "ما نديروش التوصيل", "بلا ليفريزون", "ماشي توصيل",
+    "غير في المحل", "غير في الحانوت",
+)
+
 _GENERIC_DATA = (
     "personal data", "customer data", "clients data", "user data", "database",
     "customer database", "données personnelles", "données clients", "données des clients",
@@ -169,19 +207,69 @@ _GENERIC_DATA = (
 )
 _DATA_NONE = (
     "no personal data", "don't collect personal data", "do not collect personal data",
+    "don't collect any personal data", "do not collect any personal data",
+    "don't collect any data", "do not collect any data",
     "don't collect data", "do not collect data", "no customer data", "collect no data",
-    "without collecting data", "no user data", "aucune donnée personnelle",
-    "aucune donnee personnelle", "ne collecte pas de données", "ne collectons pas de données",
-    "pas de données personnelles", "pas de donnees personnelles", "aucune donnée",
-    "لا نجمع معطيات", "لا نجمع بيانات", "لا نجمع أي بيانات", "ما نجمعوش معطيات",
-    "ما نجمعو حتى معطيات", "بلا معطيات شخصية", "بدون جمع بيانات", "ما نجمعو والو",
+    "no data collected", "no data is collected", "no personal data collected",
+    "we collect no data", "i don't collect any data", "we don't collect any data",
+    "without collecting data", "no user data",
+    "aucune donnée personnelle", "aucune donnee personnelle",
+    "ne collecte pas de données", "ne collectons pas de données",
+    "ne collecte aucune donnée", "ne collectons aucune donnée",
+    "ne collecte aucune donnee", "ne collectons aucune donnee",
+    "je ne collecte aucune donnée", "aucune donnée collectée",
+    "aucune donnee collectee", "pas de collecte de données",
+    "pas de collecte de donnees", "pas de données personnelles",
+    "pas de donnees personnelles", "aucune donnée", "aucune donnee",
+    "لا نجمع معطيات", "لا نجمع بيانات", "لا نجمع أي بيانات",
+    "لا نجمع أي معطيات", "لا نجمع أي معطيات شخصية",
+    "ما نجمعوش معطيات", "ما نجمعوش بيانات", "ما نجمعوش حتى معطيات",
+    "ما نجمعوش حتى بيانات", "ما نجمعو حتى معطيات", "ما نجمعو حتى بيانات",
+    "ما نجمعو حتي معطيات", "ما نجمعو حتي بيانات", "ما نجمع معطيات",
+    "ما نجمع بيانات", "ما ناخذوش معطيات", "ما نجمعو والو",
+    "بلا معطيات شخصية", "بدون جمع بيانات",
 )
 _DATA_SENSITIVE = (
-    "health data", "health information", "medical data", "medical records", "biometric",
-    "biometrics", "fingerprint", "religion", "political opinion", "sensitive data",
-    "données de santé", "donnees de sante", "données médicales", "biométrie",
-    "empreinte digitale", "religion", "données sensibles", "donnees sensibles",
-    "بيانات صحية", "معطيات صحية", "بيانات حساسة", "بصمات", "بصمة", "دين", "آراء سياسية",
+    "health data", "health information", "health records", "health record",
+    "health app", "health application", "healthcare data", "medical data",
+    "medical information", "medical records", "medical record", "medical history",
+    "medical app", "medical application", "patient data", "patient records",
+    "patient record",
+    "sensitive data", "sensitive personal data", "special category data",
+    "biometric", "biometrics", "fingerprint", "fingerprints",
+    "facial recognition", "face recognition",
+    "genetic data", "genetic", "dna", "religion", "religious beliefs",
+    "political opinion", "political opinions", "political beliefs",
+    "political affiliation", "racial origin", "ethnic origin", "ethnicity",
+    "trade union", "trade-union", "union membership",
+    "données de santé", "donnees de sante", "données médicales",
+    "donnees medicales", "dossier médical", "dossier medical",
+    "application de santé", "application de sante", "application médicale",
+    "application medicale", "app de santé", "app de sante", "app médicale",
+    "app medicale",
+    "données sensibles", "donnees sensibles",
+    "biométrie", "biometrie", "biométrique", "biometrique",
+    "empreinte digitale", "empreintes digitales", "reconnaissance faciale",
+    "données génétiques", "donnees genetiques", "génétique", "genetique",
+    "adn", "religieux", "religieuse", "convictions religieuses",
+    "opinions politiques", "opinion politique", "origine ethnique",
+    "origine raciale", "ethnique", "racial", "appartenance syndicale",
+    "syndical", "syndicale", "syndicat",
+    "بيانات صحية", "معطيات صحية", "معلومات صحية", "تطبيق صحي", "تطبيق طبي",
+    "تطبيقات طبية", "بيانات طبية", "معطيات طبية", "معلومات طبية", "ملف طبي",
+    "ملفات طبية", "سجل طبي", "سجلات طبية", "بيانات المرضى", "معطيات المرضى",
+    "ملفات المرضى", "سجلات المرضى", "بيانات حساسة", "معطيات حساسة",
+    "بيانات شخصية حساسة",
+    "بيانات بيومترية", "معطيات بيومترية", "بيومتري", "بيومترية", "بصمات",
+    "بصمة", "بصمة الإصبع", "بصمة اليد", "التعرف على الوجه", "تمييز الوجه",
+    "بيانات جينية", "معطيات جينية", "جينية", "الحمض النووي",
+    "الديانة", "الديانات", "معتقدات دينية", "بيانات دينية", "انتماء ديني",
+    "دينية",
+    "آراء سياسية", "الآراء السياسية", "الرأي السياسي", "انتماء سياسي",
+    "بيانات سياسية", "معطيات سياسية",
+    "الأصل العرقي", "الأصل الإثني", "الأصول العرقية", "الأصول الإثنية",
+    "العرقية", "الإثنية", "الانتماء العرقي", "الانتماء الإثني",
+    "الانتماء النقابي", "العضوية النقابية", "النقابي", "النقابية",
 )
 _DATA_PAYMENT = (
     "payment details", "payment data", "payment information", "payments", "online payment",
@@ -298,18 +386,29 @@ _LABEL_INTENT = (
 )
 _UNSURE = (
     "not sure", "unsure", "don't know", "do not know", "dunno", "no idea", "maybe",
-    "i think so", "i guess", "pas sûr", "pas sur", "pas certain", "je ne sais pas",
-    "peut-être", "peut etre", "aucune idée", "ما نعرفش", "مانعرفش", "لا أعرف", "لا اعرف",
-    "لا أدري", "مش متأكد", "ماشي متأكد", "ما ني متأكد", "يمكن", "ربما",
+    "probably", "i think", "i believe", "i guess", "i think so",
+    "pas sûr", "pas sur", "pas certain", "pas certaine", "je ne sais pas",
+    "je pense", "je crois", "probablement", "sans doute", "peut-être",
+    "peut etre", "aucune idée", "aucune idee",
+    "ما نعرفش", "مانعرفش", "لا أعرف", "لا اعرف", "لا أدري", "مش متأكد",
+    "ماشي متأكد", "ما ني متأكد", "يمكن", "ربما", "نظن", "أعتقد", "أظن",
+    "ممكن", "ماشي متأكدة", "ما نعرف",
 )
 _YES_WORDS = ("yes", "y", "oui", "o", "نعم", "إيه", "ايه", "اه", "أيوه", "ايوه", "بلى", "si", "correct", "exact")
 _NO_WORDS = ("no", "n", "non", "nope", "لا", "ما", "ماشي", "لامن", "aucun", "aucune", "never", "jamais", "not really", "pas vraiment")
 
 
+def _is_sell_delivery(norm_text: str) -> bool:
+    """True when the text clearly says the user sells and delivers orders."""
+    if has_any(norm_text, _NO_DELIVERY):
+        return False
+    return has_any(norm_text, _SELL_VERBS) and has_any(norm_text, _DELIVERY_TERMS)
+
+
 def _detect_activity(norm_text: str) -> str | None:
     if has_any(norm_text, _CRYPTO):
         return "crypto"
-    if has_any(norm_text, _ECOMMERCE):
+    if has_any(norm_text, _ECOMMERCE) or _is_sell_delivery(norm_text):
         return "ecommerce"
     if has_any(norm_text, _SAAS):
         return "saas"
@@ -323,7 +422,7 @@ def _detect_activity(norm_text: str) -> str | None:
 def _detect_sells_online(norm_text: str, activity: str | None) -> str | None:
     if has_any(norm_text, _ONLINE_NO):
         return "no"
-    if activity == "ecommerce" or has_any(norm_text, _ONLINE_YES):
+    if activity == "ecommerce" or _is_sell_delivery(norm_text) or has_any(norm_text, _ONLINE_YES):
         return "yes"
     return None
 
@@ -331,9 +430,11 @@ def _detect_sells_online(norm_text: str, activity: str | None) -> str | None:
 def _detect_data_kind(norm_text: str) -> str | None:
     if has_any(norm_text, _DATA_NONE):
         return "none"
-    kinds: list[str] = []
+    # Sensitive data dominates: it needs its own Art. 18/57 checklist item even
+    # when the user also mentions phone numbers, accounts or payments.
     if has_any(norm_text, _DATA_SENSITIVE):
-        kinds.append("sensitive")
+        return "sensitive"
+    kinds: list[str] = []
     if has_any(norm_text, _DATA_PAYMENT):
         kinds.append("payment")
     if has_any(norm_text, _DATA_ACCOUNT):
@@ -431,6 +532,10 @@ def normalize_answer(fact_id: str, raw: str) -> str | None:
     if raw in OPTION_KEYS[fact_id]:
         return raw
     t = norm(raw)
+    # A free-text answer that sounds unsure is never treated as a firm answer;
+    # the check flow asks the user to confirm it instead of recording "no".
+    if fact_id != "business_activity" and _is_unsure(t):
+        return "not_sure"
 
     if fact_id == "business_activity":
         activity = _detect_activity(t)
@@ -491,10 +596,32 @@ def normalize_answer(fact_id: str, raw: str) -> str | None:
     return None
 
 
+_CLAUSE_SPLIT_RE = re.compile(
+    r"[.;,!?:\n\r]+"
+    r"|\b(?:and|but|however|also|et|mais|cependant|puis)\b"
+    r"|لكن|ولكن|بصح|ولاكن"
+)
+
+
+def _clear_text(norm_text: str) -> str:
+    """Drop clauses that sound unsure; keep clear clauses for fact extraction."""
+    clauses = [c.strip() for c in _CLAUSE_SPLIT_RE.split(norm_text) if c and c.strip()]
+    clear = [c for c in clauses if not _is_unsure(c)]
+    return " . ".join(clear)
+
+
 def extract_facts(description: str) -> dict[str, Any]:
-    """Extract only clear facts from the first description; leave the rest unknown."""
+    """Extract only clear facts from the first description; leave the rest unknown.
+
+    Clauses marked as guesses ("probably", "I think", "peut-être", "نظن"...) are
+    ignored, so uncertain statements are asked about later instead of being
+    silently recorded as facts.
+    """
     t = norm(description)
     facts: dict[str, str | None] = {fid: None for fid in FACT_ORDER}
+    if not t.strip():
+        return {"facts": facts, "label_intent": False}
+    t = _clear_text(t)
     if not t.strip():
         return {"facts": facts, "label_intent": False}
 

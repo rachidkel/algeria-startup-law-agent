@@ -33,6 +33,13 @@ class Duty:
     topic: str = ""
     articles: tuple[tuple[str, str], ...] = ()
     portals: tuple[str, ...] = ()
+    # Optional checklist-only overrides. The ``must``/``if_not``/``refs``/
+    # ``articles`` fields stay untouched for Q&A answers and evaluations; the
+    # "Check my startup" checklist can use shorter, de-duplicated wording.
+    check_must: dict[str, str] = field(default_factory=dict)
+    check_if_not: dict[str, str] = field(default_factory=dict)
+    check_refs: dict[str, str] = field(default_factory=dict)
+    check_articles: tuple[tuple[str, str], ...] = ()
 
     @staticmethod
     def _key(mapping: dict[str, str], lang: Lang) -> str:
@@ -42,7 +49,7 @@ class Duty:
 
     def text(self, lang: Lang) -> tuple[str, str]:
         key = self._key(self.must, lang)
-        return self.must[key], self.if_not[key]
+        return self.must[key], self.if_not[self._key(self.if_not, lang)]
 
     def direct_text(self, lang: Lang) -> str:
         if not self.direct:
@@ -53,6 +60,20 @@ class Duty:
         if not self.refs:
             return ""
         return self.refs[self._key(self.refs, lang)]
+
+    def checklist_text(self, lang: Lang) -> tuple[str, str]:
+        must = self.check_must or self.must
+        if_not = self.check_if_not or self.if_not
+        return must[self._key(must, lang)], if_not[self._key(if_not, lang)]
+
+    def checklist_refs_text(self, lang: Lang) -> str:
+        refs = self.check_refs or self.refs
+        if not refs:
+            return ""
+        return refs[self._key(refs, lang)]
+
+    def checklist_articles(self) -> tuple[tuple[str, str], ...]:
+        return self.check_articles or self.articles
 
 
 DUTIES: dict[str, Duty] = {
@@ -609,6 +630,172 @@ _DPO_REFS = _tri(
     "Loi 25-11 (Art. 41 bis, 41 bis 2, 41 bis 3)",
     "القانون 25-11 (المواد 41 مكرر، 41 مكرر 2، 41 مكرر 3)",
 )
+
+# Checklist-only wording for the data duties: shorter, de-duplicated and tied to
+# the specific article each checklist item is about. Q&A keeps the richer
+# _DATA_* texts above so existing answers and evaluations do not change.
+_CHECK_DATA_CONSENT_MUST = _tri(
+    "Get explicit consent before processing personal data, let people withdraw it at any time, "
+    "keep proof of consent, or document the Art. 7 exception you rely on (Art. 7).",
+    "Recueillez le consentement explicite avant de traiter les données personnelles, permettez "
+    "son retrait à tout moment, conservez la preuve du consentement ou documentez l'exception "
+    "de l'Art. 7 sur laquelle vous vous appuyez (Art. 7).",
+    "احصل على موافقة صريحة قبل معالجة المعطيات الشخصية، ومكّن الشخص من سحبها في أي وقت، واحفظ "
+    "إثبات الموافقة أو وثّق الاستثناء من المادة 7 الذي تعتمد عليه (المادة 7).",
+)
+_CHECK_DATA_CONSENT_IF = _tri(
+    "Imprisonment of 1–3 years and a fine of 100,000–300,000 DZD for processing without explicit "
+    "consent (Art. 55, violating Art. 7).",
+    "Emprisonnement de 1 à 3 ans et amende de 100 000 à 300 000 DZD pour traitement sans "
+    "consentement explicite (Art. 55, en violation de l'Art. 7).",
+    "الحبس من 1 إلى 3 سنوات وغرامة من 100,000 إلى 300,000 دج عن المعالجة دون موافقة صريحة "
+    "(المادة 55، خرقاً للمادة 7).",
+)
+_CHECK_DATA_CONSENT_REFS = _tri(
+    "Law 18-07 (Arts. 7, 55)",
+    "Loi 18-07 (Art. 7, 55)",
+    "القانون 18-07 (المادتان 7، 55)",
+)
+
+_CHECK_DATA_DECLARE_MUST = _tri(
+    "Declare the processing to the ANPDP on espace-rt.anpdp.dz and keep the receipt, and request "
+    "prior authorization where it is required (sensitive data or transfers abroad) (Arts. 12–13).",
+    "Déclarez le traitement à l'ANPDP sur espace-rt.anpdp.dz et conservez le récépissé, et "
+    "demandez l'autorisation préalable lorsqu'elle est exigée (données sensibles ou transferts à "
+    "l'étranger) (Art. 12-13).",
+    "صرّح بالمعالجة لدى ANPDP عبر espace-rt.anpdp.dz واحفظ الوصل، واطلب الترخيص المسبق حيثما كان "
+    "مطلوباً (المعطيات الحساسة أو النقل إلى الخارج) (المادتان 12-13).",
+)
+_CHECK_DATA_DECLARE_IF = _tri(
+    "Imprisonment of 2–5 years and a fine of 200,000–500,000 DZD for processing without prior "
+    "declaration or authorization (Art. 56, violating Art. 12).",
+    "Emprisonnement de 2 à 5 ans et amende de 200 000 à 500 000 DZD pour traitement sans "
+    "déclaration ou autorisation préalable (Art. 56, en violation de l'Art. 12).",
+    "الحبس من 2 إلى 5 سنوات وغرامة من 200,000 إلى 500,000 دج عن المعالجة دون تصريح مسبق أو ترخيص "
+    "(المادة 56، خرقاً للمادة 12).",
+)
+_CHECK_DATA_DECLARE_REFS = _tri(
+    "Law 18-07 (Arts. 12–13, 56)",
+    "Loi 18-07 (Art. 12-13, 56)",
+    "القانون 18-07 (المواد 12-13، 56)",
+)
+
+_CHECK_DATA_PROTECT_MUST = _tri(
+    "Apply appropriate technical and organisational security measures and keep evidence of "
+    "incidents and the response taken (Art. 38).",
+    "Appliquez des mesures de sécurité techniques et organisationnelles appropriées et conservez "
+    "les preuves des incidents et de la réponse apportée (Art. 38).",
+    "اتخذ تدابير أمنية تقنية وتنظيمية ملائمة واحفظ الأدلة على الحوادث والاستجابة لها (المادة 38).",
+)
+_CHECK_DATA_PROTECT_IF = _tri(
+    "A fine of 200,000–500,000 DZD for failing to comply with the Art. 38 security obligation "
+    "(Art. 65).",
+    "Amende de 200 000 à 500 000 DZD en cas de manquement à l'obligation de sécurité de l'Art. 38 "
+    "(Art. 65).",
+    "غرامة من 200,000 إلى 500,000 دج عن الإخلال بواجب الأمن المنصوص عليه في المادة 38 (المادة 65).",
+)
+_CHECK_DATA_PROTECT_REFS = _tri(
+    "Law 18-07 (Arts. 38, 65)",
+    "Loi 18-07 (Art. 38, 65)",
+    "القانون 18-07 (المادتان 38، 65)",
+)
+
+_CHECK_DATA_TRANSFER_MUST = _tri(
+    "Get the ANPDP's prior authorization before any transfer abroad where required, ensure a "
+    "sufficient level of protection, and document the transfer and authorization (Arts. 44–45).",
+    "Obtenez l'autorisation préalable de l'ANPDP avant tout transfert à l'étranger lorsqu'elle est "
+    "exigée, assurez un niveau de protection suffisant et documentez le transfert et "
+    "l'autorisation (Art. 44-45).",
+    "احصل على ترخيص مسبق من ANPDP قبل أي نقل إلى الخارج حيثما كان مطلوباً، واضمن مستوى حماية "
+    "كافياً، ووثّق النقل والترخيص (المادتان 44-45).",
+)
+_CHECK_DATA_TRANSFER_IF = _tri(
+    "Imprisonment of 1–5 years and a fine of 500,000–1,000,000 DZD for transferring personal data "
+    "abroad without ANPDP authorization and a sufficient level of protection (Art. 67, violating "
+    "Art. 44).",
+    "Emprisonnement de 1 à 5 ans et amende de 500 000 à 1 000 000 DZD pour transfert de données "
+    "personnelles à l'étranger sans autorisation de l'ANPDP et niveau de protection suffisant "
+    "(Art. 67, en violation de l'Art. 44).",
+    "الحبس من 1 إلى 5 سنوات وغرامة من 500,000 إلى 1,000,000 دج عن نقل المعطيات الشخصية إلى الخارج "
+    "دون ترخيص من ANPDP ومستوى حماية كافٍ (المادة 67، خرقاً للمادة 44).",
+)
+_CHECK_DATA_TRANSFER_REFS = _tri(
+    "Law 18-07 (Arts. 44–45, 67)",
+    "Loi 18-07 (Art. 44-45, 67)",
+    "القانون 18-07 (المواد 44-45، 67)",
+)
+
+_CHECK_DATA_MARKETING_MUST = _tri(
+    "Get the customer's prior opt-in for marketing, respect their right to object at any time, "
+    "and keep proof of opt-in (Art. 36).",
+    "Recueillez l'opt-in préalable du client pour la prospection, respectez son droit d'opposition "
+    "à tout moment et conservez la preuve de l'opt-in (Art. 36).",
+    "احصل على الموافقة المسبقة للزبون لأغراض التسويق، واحترم حقه في الاعتراض في أي وقت، واحفظ "
+    "إثبات الموافقة (المادة 36).",
+)
+_CHECK_DATA_MARKETING_IF = _tri(
+    "Imprisonment of 1–3 years and a fine of 100,000–300,000 DZD for processing without explicit "
+    "consent or despite objection to commercial prospecting (Art. 55, violating Arts. 7 and 36).",
+    "Emprisonnement de 1 à 3 ans et amende de 100 000 à 300 000 DZD pour traitement sans "
+    "consentement explicite ou malgré opposition à la prospection commerciale (Art. 55, en "
+    "violation des Art. 7 et 36).",
+    "الحبس من 1 إلى 3 سنوات وغرامة من 100,000 إلى 300,000 دج عن المعالجة دون موافقة صريحة أو رغم "
+    "الاعتراض على الاستهداف التجاري (المادة 55، خرقاً للمادتين 7 و36).",
+)
+_CHECK_DATA_MARKETING_REFS = _tri(
+    "Law 18-07 (Arts. 7, 36, 55)",
+    "Loi 18-07 (Art. 7, 36, 55)",
+    "القانون 18-07 (المواد 7، 36، 55)",
+)
+
+# Sensitive-data prohibition (Art. 18) and its penalty (Art. 57), checked against
+# the official JORADP French text of Law 18-07.
+_SENSITIVE_DIRECT = _tri(
+    "Processing sensitive data is prohibited unless an exception in Art. 18 of Law 18-07 "
+    "applies; see a lawyer before collecting it.",
+    "Le traitement des données sensibles est interdit, sauf si une exception de l'Art. 18 de la "
+    "loi 18-07 s'applique ; consultez un avocat avant de les collecter.",
+    "معالجة المعطيات الحساسة محظورة، إلا إذا انطبق استثناء من المادة 18 من القانون 18-07؛ "
+    "استشر محامياً قبل جمعها.",
+)
+_SENSITIVE_MUST = _tri(
+    "Do not process sensitive data (health, biometric, genetic, religious, political, trade-union "
+    "or racial/ethnic data) unless an exception in Art. 18 of Law 18-07 applies, see a lawyer "
+    "before collecting it, and respect the safeguards required by that article (including express "
+    "consent where it is the basis).",
+    "Ne traitez pas de données sensibles (santé, biométriques, génétiques, religieuses, "
+    "politiques, syndicales ou raciales/ethniques) sauf si une exception de l'Art. 18 de la loi "
+    "18-07 s'applique, consultez un avocat avant de les collecter et respectez les garanties "
+    "exigées par cet article (y compris le consentement exprès lorsqu'il en est le fondement).",
+    "لا تعالج المعطيات الحساسة (الصحية أو البيومترية أو الجينية أو الدينية أو السياسية أو النقابية "
+    "أو العرقية/الإثنية) إلا إذا انطبق استثناء من المادة 18 من القانون 18-07، واستشر محامياً قبل "
+    "جمعها، واحترم الضمانات التي يفرضها ذلك المقال (بما فيها الموافقة الصريحة متى كانت هي الأساس).",
+)
+_SENSITIVE_IF = _tri(
+    "Imprisonment of 2–5 years and a fine of 200,000–500,000 DZD for processing sensitive data "
+    "without express consent and outside the cases provided by law (Art. 57).",
+    "Emprisonnement de 2 à 5 ans et amende de 200 000 à 500 000 DZD en cas de traitement de "
+    "données sensibles sans consentement exprès et hors des cas prévus par la loi (Art. 57).",
+    "الحبس من 2 إلى 5 سنوات وغرامة من 200,000 إلى 500,000 دج عن معالجة المعطيات الحساسة دون "
+    "موافقة صريحة وخارج الحالات التي ينص عليها القانون (المادة 57).",
+)
+_SENSITIVE_REFS = _tri(
+    "Law 18-07 (Arts. 18, 57)",
+    "Loi 18-07 (Art. 18, 57)",
+    "القانون 18-07 (المادتان 18، 57)",
+)
+_SENSITIVE_CHECK_MUST = _tri(
+    "Processing sensitive data is prohibited unless an exception in Art. 18 of Law 18-07 applies "
+    "(for example express consent or a legal provision); see a lawyer before collecting it and "
+    "respect the safeguards required by that article.",
+    "Le traitement des données sensibles est interdit, sauf si une exception de l'Art. 18 de la "
+    "loi 18-07 s'applique (par exemple le consentement exprès ou une disposition légale) ; "
+    "consultez un avocat avant de les collecter et respectez les garanties exigées par cet "
+    "article.",
+    "معالجة المعطيات الحساسة محظورة، إلا إذا انطبق استثناء من المادة 18 من القانون 18-07 (مثل "
+    "الموافقة الصريحة أو نص قانوني)؛ استشر محامياً قبل جمعها واحترم الضمانات التي يفرضها ذلك "
+    "المقال.",
+)
 _DATA_GOV_MUST = _tri(
     "Designate a data protection officer (DPO) and send their contact details to the ANPDP "
     "(Art. 41 bis), keep a processing register (Art. 41 bis 2) and an automated operations log "
@@ -680,6 +867,17 @@ TOPIC_DUTIES: dict[str, Duty] = {
         ),
         portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
     ),
+    "data_sensitive": Duty(
+        law_code="18-07",
+        topic="data_sensitive",
+        direct=_SENSITIVE_DIRECT,
+        must=_SENSITIVE_MUST,
+        if_not=_SENSITIVE_IF,
+        refs=_SENSITIVE_REFS,
+        articles=(("18-07", "18"), ("18-07", "57")),
+        check_must=_SENSITIVE_CHECK_MUST,
+        portals=("https://anpdp.dz/", "https://www.joradp.dz/"),
+    ),
     "data_db": Duty(
         law_code="18-07",
         topic="data_db",
@@ -727,6 +925,10 @@ TOPIC_DUTIES: dict[str, Duty] = {
         if_not=_DATA_PENALTY_IF,
         refs=_DATA_REFS,
         articles=_DATA_ARTICLES,
+        check_must=_CHECK_DATA_CONSENT_MUST,
+        check_if_not=_CHECK_DATA_CONSENT_IF,
+        check_refs=_CHECK_DATA_CONSENT_REFS,
+        check_articles=(("18-07", "7"), ("18-07", "55")),
         portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
     ),
     "data_declare": Duty(
@@ -744,6 +946,10 @@ TOPIC_DUTIES: dict[str, Duty] = {
         if_not=_DATA_PENALTY_IF,
         refs=_DATA_REFS,
         articles=_DATA_ARTICLES,
+        check_must=_CHECK_DATA_DECLARE_MUST,
+        check_if_not=_CHECK_DATA_DECLARE_IF,
+        check_refs=_CHECK_DATA_DECLARE_REFS,
+        check_articles=(("18-07", "12-13"), ("18-07", "56")),
         portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
     ),
     "data_protect": Duty(
@@ -764,6 +970,10 @@ TOPIC_DUTIES: dict[str, Duty] = {
         if_not=_DATA_PENALTY_IF,
         refs=_DATA_REFS,
         articles=_DATA_ARTICLES,
+        check_must=_CHECK_DATA_PROTECT_MUST,
+        check_if_not=_CHECK_DATA_PROTECT_IF,
+        check_refs=_CHECK_DATA_PROTECT_REFS,
+        check_articles=(("18-07", "38"), ("18-07", "65")),
         portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
     ),
     "data_dpo": Duty(
@@ -913,6 +1123,10 @@ TOPIC_DUTIES: dict[str, Duty] = {
             ("18-07", "45"),
             ("18-07", "56"),
         ),
+        check_must=_CHECK_DATA_TRANSFER_MUST,
+        check_if_not=_CHECK_DATA_TRANSFER_IF,
+        check_refs=_CHECK_DATA_TRANSFER_REFS,
+        check_articles=(("18-07", "44"), ("18-07", "45"), ("18-07", "67")),
         portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
     ),
     "data_retention": Duty(
@@ -1031,6 +1245,10 @@ TOPIC_DUTIES: dict[str, Duty] = {
             ("25-11", "41 bis 2"),
             ("25-11", "41 bis 3"),
         ),
+        check_must=_CHECK_DATA_MARKETING_MUST,
+        check_if_not=_CHECK_DATA_MARKETING_IF,
+        check_refs=_CHECK_DATA_MARKETING_REFS,
+        check_articles=(("18-07", "7"), ("18-07", "36"), ("18-07", "55")),
         portals=("https://espace-rt.anpdp.dz/", "https://www.joradp.dz/"),
     ),
     "data_penalty_declare": Duty(
@@ -1824,6 +2042,60 @@ _RETENTION_TERMS = (
     "keep personal data", "مده حفظ", "مده الحفظ", "حفظ", "فتره الحفظ",
     "مده الاحتفاظ", "الاحتفاظ",
 )
+# Sensitive personal data under Art. 18 of Law 18-07 (Art. 3 definition):
+# health/medical, biometric, genetic, religious, political, trade-union and
+# racial/ethnic data. Terms are matched against the normalized query, so Latin
+# accents are stripped and Arabic uses ه/ا/ي forms. Broad bare words such as
+# "race" or "طبي" (inside "طبيعي") are avoided.
+_SENSITIVE_TERMS = (
+    # English
+    "sensitive data", "sensitive personal data", "special category data",
+    "health data", "health information", "health records", "health record",
+    "health app", "health application", "medical data", "medical information",
+    "medical records", "medical record", "medical history", "medical app",
+    "medical application", "patient data", "patient records", "patient record",
+    "biometric", "biometrics", "biometric data", "fingerprint", "fingerprints",
+    "facial recognition", "face recognition",
+    "genetic data", "genetic", "dna",
+    "religion", "religious", "religious beliefs", "political opinion",
+    "political opinions", "political beliefs", "political affiliation",
+    "racial origin", "ethnic origin", "ethnicity", "racial data", "ethnic data",
+    "trade union", "trade-union", "trade union membership", "union membership",
+    # French (unaccented)
+    "donnees sensibles", "donnees personnelles sensibles",
+    "donnees de sante", "donnees medicales", "donnees relatives a la sante",
+    "dossier medical", "dossiers medicaux", "application de sante",
+    "application medicale", "app de sante", "app medicale",
+    "biometrique", "biometriques", "biometrie", "empreinte digitale",
+    "empreintes digitales", "reconnaissance faciale",
+    "donnees genetiques", "genetique", "adn",
+    "religion", "religieux", "religieuse", "convictions religieuses",
+    "opinions politiques", "opinion politique", "convictions politiques",
+    "origine raciale", "origine ethnique", "racial", "ethnique",
+    "appartenance syndicale", "syndical", "syndicale", "syndicat",
+    # Arabic (normalized) and Algerian Darija
+    "بيانات حساسه", "معطيات حساسه", "البيانات الحساسه", "المعطيات الحساسه",
+    "بيانات شخصيه حساسه",
+    "بيانات صحيه", "معطيات صحيه", "معلومات صحيه", "تطبيق صحي", "تطبيق للصحه",
+    "القطاع الصحي", "المجال الصحي", "الخدمات الصحيه",
+    "بيانات طبيه", "معطيات طبيه", "معلومات طبيه", "ملف طبي", "ملفات طبيه",
+    "سجل طبي", "سجلات طبيه", "تطبيق طبي", "تطبيقات طبيه", "وصفه طبيه",
+    "وصفات طبيه", "تقارير طبيه", "تقرير طبي", "تحاليل طبيه", "شهاده طبيه",
+    "شهادات طبيه", "صوره طبيه", "صور طبيه", "مجال طبي", "قطاع طبي",
+    "بيانات المرضي", "معطيات المرضي", "ملفات المرضي", "سجلات المرضي",
+    "بيانات بيومتريه", "معطيات بيومتريه", "بيومتري", "بيومتريه", "بصمه",
+    "بصمات", "بصمه الاصبع", "بصمه اليد", "التعرف علي الوجه", "تمييز الوجه",
+    "بيانات جينيه", "معطيات جينيه", "جيني", "جينيه", "الحمض النووي",
+    "الديانه", "الديانات", "معتقدات دينيه", "بيانات دينيه", "انتماء ديني",
+    "دينيه",
+    "الاراء السياسيه", "الراي السياسي", "انتماء سياسي", "بيانات سياسيه",
+    "معطيات سياسيه",
+    "الاصل العرقي", "الاصل الاثني", "الاصول العرقيه", "الاصول الاثنيه",
+    "العرقيه", "الاثنيه", "الانتماء العرقي", "الانتماء الاثني",
+    "بيانات عرقيه", "بيانات اثنيه",
+    "الانتماء النقابي", "الانتماءات النقابيه", "العضويه النقابيه",
+    "النقابي", "النقابيه", "نقابي", "نقابيه",
+)
 _CONSENT_TERMS = ("consent*", "موافقه", "prospecting", "استهداف")
 _DECLARE_TERMS = (
     "declar*", "authoriz*", "authoris*", "autoris*", "autorisation*",
@@ -2010,6 +2282,7 @@ _TOPIC_ORDER = (
     "scaleup",
     "ecommerce",
     "auto_entrepreneur",
+    "data_sensitive",
     "data_db",
     "data_consent",
     "data_declare",
@@ -2046,6 +2319,7 @@ ROUTING_TOPIC_LABELS: dict[str, str] = {
     "scaleup": "Scale-up label (Decree 25-311)",
     "ecommerce": "e-commerce, online selling, hosting and .com.dz (Law 18-05)",
     "auto_entrepreneur": "Auto-Entrepreneur status, IFU and cap (Law 22-23)",
+    "data_sensitive": "sensitive personal data (health, biometric, genetic, religious, political, trade-union, racial/ethnic), Art. 18 exceptions and Art. 57 penalty (Law 18-07)",
     "data_db": "general personal-data obligations and customer databases (Law 18-07 / 25-11)",
     "data_consent": "explicit consent for personal-data processing and Art. 7 exceptions (Law 18-07)",
     "data_declare": "declaration or authorization to the ANPDP (Law 18-07 Arts. 12-13)",
@@ -2072,6 +2346,19 @@ ROUTING_TOPIC_LABELS: dict[str, str] = {
 TOPIC_DESCRIPTIONS = ROUTING_TOPIC_LABELS
 
 _TOPIC_ALIASES: dict[str, str] = {
+    "sensitive": "data_sensitive",
+    "sensitive_data": "data_sensitive",
+    "sensitive_personal_data": "data_sensitive",
+    "special_categories": "data_sensitive",
+    "health": "data_sensitive",
+    "health_data": "data_sensitive",
+    "medical": "data_sensitive",
+    "medical_data": "data_sensitive",
+    "patient_data": "data_sensitive",
+    "biometric": "data_sensitive",
+    "biometrics": "data_sensitive",
+    "biometric_data": "data_sensitive",
+    "genetic_data": "data_sensitive",
     "transfer": "data_transfer",
     "foreign_transfer": "data_transfer",
     "cross_border_transfer": "data_transfer",
@@ -2280,6 +2567,8 @@ def _has_retention_intent(query: str) -> bool:
 
 def _data_penalty_topic(query: str) -> str:
     """Pick the single offence article matching a penalty question about data processing."""
+    if _has_any(query, _SENSITIVE_TERMS):
+        return "data_sensitive"
     if _has_any(query, _DPO_TERMS):
         return "data_penalty_dpo"
     if _has_any(query, _TRANSFER_TERMS):
@@ -2382,6 +2671,8 @@ def direct_text_for_query(duty: Duty, lang: str, query: str = "") -> str:
 
 def _data_topic(query: str) -> str:
     """Pick the most specific lawful-data obligation topic for a non-penalty question."""
+    if _has_any(query, _SENSITIVE_TERMS):
+        return "data_sensitive"
     if _has_any(query, _DELETION_TERMS):
         return "data_deletion"
     if _has_any(query, _CALL_RECORDING_TERMS):
@@ -2417,6 +2708,7 @@ def detect_topics(query: str) -> list[str]:
         return ["breach"]
 
     crypto_signal = _has_any(q, _CRYPTO_TERMS)
+    sensitive_signal = _has_any(q, _SENSITIVE_TERMS)
     deletion_signal = _has_any(q, _DELETION_TERMS)
     call_signal = _has_any(q, _CALL_RECORDING_TERMS)
     transfer_signal = _has_any(q, _TRANSFER_TERMS)
@@ -2436,6 +2728,7 @@ def detect_topics(query: str) -> list[str]:
         or deletion_signal
         or call_signal
         or access_signal
+        or sensitive_signal
     )
     if (
         _PENALTY_INTENT_RE.search(q)
@@ -2476,6 +2769,8 @@ def detect_topics(query: str) -> list[str]:
         add("auto_entrepreneur")
     if hosting_contract_signal and not transfer_signal:
         add("hosting_contract")
+    if sensitive_signal:
+        add("data_sensitive")
 
     # Explicit data sub-topics dispatch before the general data_db fallback and
     # before penalty routing so deletion/call-recording/crypto questions keep
@@ -2496,6 +2791,8 @@ def detect_topics(query: str) -> list[str]:
         or hosting_contract_signal
     ):
         add(_data_topic(q))
+    elif sensitive_signal:
+        add("data_sensitive")
 
     if not topics and _has_any(q, _TAX_TERMS):
         add("auto_entrepreneur")
