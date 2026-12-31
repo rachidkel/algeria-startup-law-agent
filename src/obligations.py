@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from .arabic_nlp import normalize_arabic_and_latin
 from .article_store import LegalArticle
 from .query_planner import QueryPlan, is_breach_query
+from .startup_extract import strip_negated_data
 
 # Language keys used by the agent: en, fr, ar, ary-dz.
 Lang = str
@@ -2054,6 +2055,11 @@ _SENSITIVE_TERMS = (
     "health app", "health application", "medical data", "medical information",
     "medical records", "medical record", "medical history", "medical app",
     "medical application", "patient data", "patient records", "patient record",
+    "health condition", "health conditions", "medical condition",
+    "medical conditions", "blood type", "blood types", "blood group",
+    "blood groups", "blood pressure", "blood test", "blood tests",
+    "heart rate", "heart rates", "heartbeat", "heartbeats", "pulse rate",
+    "illness", "illnesses", "disease", "diseases", "symptom", "symptoms",
     "biometric", "biometrics", "biometric data", "fingerprint", "fingerprints",
     "facial recognition", "face recognition",
     "genetic data", "genetic", "dna",
@@ -2066,6 +2072,11 @@ _SENSITIVE_TERMS = (
     "donnees de sante", "donnees medicales", "donnees relatives a la sante",
     "dossier medical", "dossiers medicaux", "application de sante",
     "application medicale", "app de sante", "app medicale",
+    "groupe sanguin", "groupes sanguins", "type de sang", "rythme cardiaque",
+    "frequence cardiaque", "battements cardiaques", "pouls",
+    "maladie", "maladies", "malade", "malades", "dossier des malades",
+    "dossiers des malades", "etat de sante", "probleme de sante",
+    "problemes de sante",
     "biometrique", "biometriques", "biometrie", "empreinte digitale",
     "empreintes digitales", "reconnaissance faciale",
     "donnees genetiques", "genetique", "adn",
@@ -2083,6 +2094,14 @@ _SENSITIVE_TERMS = (
     "وصفات طبيه", "تقارير طبيه", "تقرير طبي", "تحاليل طبيه", "شهاده طبيه",
     "شهادات طبيه", "صوره طبيه", "صور طبيه", "مجال طبي", "قطاع طبي",
     "بيانات المرضي", "معطيات المرضي", "ملفات المرضي", "سجلات المرضي",
+    "دوسيات المرضي", "دوسي المرضي",
+    "فصيله الدم", "فصيله دم", "فصيله دمويه", "فصائل الدم", "زمره الدم",
+    "زمره دمويه", "نوع الدم",
+    "نبضات القلب", "نبض القلب", "معدل ضربات القلب", "ضربات القلب",
+    "دقات القلب", "معدل النبض", "قياس النبض", "نبض",
+    "مرض", "امراض", "مريض", "مريضه",
+    "حالات صحيه", "حاله صحيه", "مشاكل صحيه", "مشكله صحيه",
+    "امراض مزمنه", "مرض مزمن",
     "بيانات بيومتريه", "معطيات بيومتريه", "بيومتري", "بيومتريه", "بصمه",
     "بصمات", "بصمه الاصبع", "بصمه اليد", "التعرف علي الوجه", "تمييز الوجه",
     "بيانات جينيه", "معطيات جينيه", "جيني", "جينيه", "الحمض النووي",
@@ -2701,11 +2720,16 @@ def detect_topics(query: str) -> list[str]:
 
     Returns ["unknown"] when nothing covered matches; never returns "generic".
     """
-    q = normalize_arabic_and_latin(query or "")
+    q_raw = normalize_arabic_and_latin(query or "")
+    if not q_raw:
+        return ["unknown"]
+    if is_breach_query(q_raw):
+        return ["breach"]
+    # Negated phrases ("no accounts", "without user accounts", "sans compte",
+    # "بدون حسابات", "nothing about health") must not trigger data obligations.
+    q = strip_negated_data(q_raw).strip()
     if not q:
         return ["unknown"]
-    if is_breach_query(q):
-        return ["breach"]
 
     crypto_signal = _has_any(q, _CRYPTO_TERMS)
     sensitive_signal = _has_any(q, _SENSITIVE_TERMS)
