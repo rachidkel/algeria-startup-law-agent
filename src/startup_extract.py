@@ -235,6 +235,11 @@ _DATA_SENSITIVE = (
     "medical information", "medical records", "medical record", "medical history",
     "medical app", "medical application", "patient data", "patient records",
     "patient record",
+    "health condition", "health conditions", "medical condition",
+    "medical conditions", "blood type", "blood types", "blood group",
+    "blood groups", "blood pressure", "blood test", "blood tests",
+    "heart rate", "heart rates", "heartbeat", "heartbeats", "pulse rate",
+    "illness", "illnesses", "disease", "diseases", "symptom", "symptoms",
     "sensitive data", "sensitive personal data", "special category data",
     "biometric", "biometrics", "fingerprint", "fingerprints",
     "facial recognition", "face recognition",
@@ -246,7 +251,13 @@ _DATA_SENSITIVE = (
     "donnees medicales", "dossier médical", "dossier medical",
     "application de santé", "application de sante", "application médicale",
     "application medicale", "app de santé", "app de sante", "app médicale",
-    "app medicale",
+    "app medicale", "dossiers médicaux", "dossiers medicaux",
+    "groupe sanguin", "groupes sanguins", "type de sang", "rythme cardiaque",
+    "fréquence cardiaque", "frequence cardiaque", "battements cardiaques",
+    "pouls", "maladie", "maladies", "malade", "malades",
+    "dossier des malades", "dossiers des malades", "état de santé",
+    "etat de sante", "problème de santé", "probleme de sante",
+    "problèmes de santé", "problemes de sante",
     "données sensibles", "donnees sensibles",
     "biométrie", "biometrie", "biométrique", "biometrique",
     "empreinte digitale", "empreintes digitales", "reconnaissance faciale",
@@ -258,7 +269,15 @@ _DATA_SENSITIVE = (
     "بيانات صحية", "معطيات صحية", "معلومات صحية", "تطبيق صحي", "تطبيق طبي",
     "تطبيقات طبية", "بيانات طبية", "معطيات طبية", "معلومات طبية", "ملف طبي",
     "ملفات طبية", "سجل طبي", "سجلات طبية", "بيانات المرضى", "معطيات المرضى",
-    "ملفات المرضى", "سجلات المرضى", "بيانات حساسة", "معطيات حساسة",
+    "ملفات المرضى", "سجلات المرضى", "دوسيات المرضى", "دوسي المرضى",
+    "فصيلة الدم", "فصيلة دم", "فصيلة دموية", "فصائل الدم", "زمرة الدم",
+    "زمرة دموية", "نوع الدم",
+    "نبضات القلب", "نبض القلب", "معدل ضربات القلب", "ضربات القلب",
+    "دقات القلب", "معدل النبض", "قياس النبض", "نبض",
+    "مرض", "أمراض", "مريض", "مريضة",
+    "حالات صحية", "حالة صحية", "مشاكل صحية", "مشكلة صحية",
+    "أمراض مزمنة", "مرض مزمن",
+    "بيانات حساسة", "معطيات حساسة",
     "بيانات شخصية حساسة",
     "بيانات بيومترية", "معطيات بيومترية", "بيومتري", "بيومترية", "بصمات",
     "بصمة", "بصمة الإصبع", "بصمة اليد", "التعرف على الوجه", "تمييز الوجه",
@@ -427,26 +446,131 @@ def _detect_sells_online(norm_text: str, activity: str | None) -> str | None:
     return None
 
 
+# Negated data phrases ("no accounts", "without user accounts", "sans compte",
+# "بدون حسابات", "nothing about health") must not count as data collection.
+# They are stripped before positive kind detection; if a negation was found and
+# nothing positive remains, the answer is "none".
+_NEGATION_MARKERS = (
+    "nothing related to", "nothing regarding", "nothing about", "nothing on",
+    "none of", "no", "without", "never", "not", "zero",
+    "pas de", "sans", "aucun", "aucune", "jamais",
+    "rien sur", "rien concernant", "rien à propos de", "ne",
+    "ما كاينش", "ما كاين حتى", "ما كاين", "ما عندناش", "ما عندنا",
+    "ما نجمعوش", "ما نجمعو", "ما نستعملوش", "ما ناخذوش",
+    "بدون", "بلا", "دون", "من غير", "بغير", "لا", "لم", "لن", "ماشي",
+)
+_NEGATION_FILLERS = (
+    "any", "a", "an", "the", "some", "of", "to", "that", "it", "we", "i",
+    "they", "you", "do", "does", "did", "don't", "doesn't", "dont", "doesnt",
+    "have", "has", "having", "create", "creates", "creating", "require",
+    "requires", "requiring", "collect", "collects", "collecting", "collected",
+    "store", "stores", "storing", "process", "processes", "processing",
+    "use", "uses", "using", "keep", "keeps", "keeping", "sell", "sells",
+    "selling", "track", "tracks", "tracking", "about", "regarding", "on",
+    "related", "user", "users", "customer", "customers", "client", "clients",
+    "personal",
+    "de", "des", "du", "la", "le", "les", "un", "une", "au", "aux",
+    "collecte", "collectons", "collectent", "pas", "aucune", "aucun",
+    "jamais", "stocke", "stockons", "utilise", "utilisons", "sur",
+    "concernant", "a", "propos", "ne",
+    "جمع", "نجمع", "نجمعو", "نستعمل", "نستعملو", "عندنا", "عندناش",
+    "كاين", "كاينه", "حتى", "اي", "من", "على", "عن", "حول", "ولا", "و",
+    "ما", "حاجه", "شي",
+)
+# Extra bare/negative-friendly targets that are too broad for positive
+# detection but safe to strip when explicitly negated.
+_NEGATION_EXTRA_TARGETS = (
+    "health", "medical", "medicine", "condition", "conditions",
+    "sante", "maladie", "maladies", "malade", "malades", "pouls",
+    "groupe sanguin", "rythme cardiaque", "frequence cardiaque",
+    "donnee de sante", "donnees de sante", "donnee medicale",
+    "account", "accounts", "user account", "user accounts",
+    "customer account", "customer accounts", "sign up", "signup",
+    "registration", "registrations",
+    "compte", "comptes", "compte utilisateur", "comptes utilisateurs",
+    "inscription", "inscriptions",
+    "phone", "phones", "phone number", "phone numbers", "email", "emails",
+    "email address", "email addresses", "contact details", "address",
+    "addresses", "payment", "payments", "credit card", "credit cards",
+    "bank details", "paiement", "paiements", "carte bancaire", "telephone",
+    "adresse", "adresses", "courriel", "courriels",
+    "personal data", "user data", "customer data", "donnees personnelles",
+    "donnees clients",
+    "صحة", "صحي", "صحيه", "طبي", "طبيه", "مرض", "امراض", "مرضى", "مرضي",
+    "حساب", "حسابات", "تسجيل", "هاتف", "هواتف", "بريد", "عنوان", "عناوين",
+    "دفع", "مدفوعات", "بطاقة", "بيانات شخصيه", "معطيات شخصيه",
+)
+
+
+def _build_negated_data_re() -> re.Pattern[str]:
+    targets = {
+        norm(t)
+        for t in (
+            _DATA_SENSITIVE + _DATA_PAYMENT + _DATA_ACCOUNT + _DATA_CONTACT
+            + _GENERIC_DATA + _NEGATION_EXTRA_TARGETS
+        )
+        if t and norm(t)
+    }
+    parts: list[str] = []
+    for term in sorted(targets, key=len, reverse=True):
+        if re.search(r"[\u0600-\u06FF]", term):
+            # Allow the Arabic definite article before the target.
+            parts.append(r"(?:ال)?" + re.escape(term))
+        else:
+            left = r"(?<![a-z0-9])" if term[0].isalnum() else ""
+            right = r"(?![a-z0-9])" if term[-1].isalnum() else ""
+            parts.append(left + re.escape(term) + right)
+    target_pat = "(?:" + "|".join(parts) + ")"
+    marker_pat = "(?:" + "|".join(
+        re.escape(m) for m in sorted({norm(m) for m in _NEGATION_MARKERS}, key=len, reverse=True)
+    ) + ")"
+    filler_pat = "(?:" + "|".join(
+        re.escape(f) for f in sorted({norm(f) for f in _NEGATION_FILLERS if f}, key=len, reverse=True)
+    ) + ")"
+    boundary_left = r"(?<![a-z0-9\u0600-\u06ff])"
+    boundary_right = r"(?![a-z0-9\u0600-\u06ff])"
+    coord = r"(?:\s*(?:,|/|\bor\b|\bou\b|\bnor\b|\bni\b|أو|ولا)\s*"
+    coord += r"(?:(?:" + filler_pat + r")\s+){0,2}" + target_pat + r")*"
+    return re.compile(
+        boundary_left + marker_pat + boundary_right
+        + r"(?:\s+" + filler_pat + r"){0,6}"
+        + r"\s+" + target_pat + coord
+    )
+
+
+_NEGATED_DATA_RE = _build_negated_data_re()
+
+
+def strip_negated_data(norm_text: str) -> str:
+    """Remove negated data phrases from normalized text before detection."""
+    if not norm_text:
+        return norm_text
+    return _NEGATED_DATA_RE.sub(" ", norm_text)
+
+
 def _detect_data_kind(norm_text: str) -> str | None:
     if has_any(norm_text, _DATA_NONE):
         return "none"
+    positive_text = strip_negated_data(norm_text)
     # Sensitive data dominates: it needs its own Art. 18/57 checklist item even
     # when the user also mentions phone numbers, accounts or payments.
-    if has_any(norm_text, _DATA_SENSITIVE):
+    if has_any(positive_text, _DATA_SENSITIVE):
         return "sensitive"
     kinds: list[str] = []
-    if has_any(norm_text, _DATA_PAYMENT):
+    if has_any(positive_text, _DATA_PAYMENT):
         kinds.append("payment")
-    if has_any(norm_text, _DATA_ACCOUNT):
+    if has_any(positive_text, _DATA_ACCOUNT):
         kinds.append("account")
-    if has_any(norm_text, _DATA_CONTACT):
+    if has_any(positive_text, _DATA_CONTACT):
         kinds.append("contact")
     if len(kinds) >= 2:
         return "mixed"
     if kinds:
         return kinds[0]
-    if has_any(norm_text, _GENERIC_DATA):
+    if has_any(positive_text, _GENERIC_DATA):
         return "not_sure"
+    if positive_text != norm_text:
+        return "none"
     return None
 
 

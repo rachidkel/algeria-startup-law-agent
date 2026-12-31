@@ -930,6 +930,114 @@ def test_sensitive_data_qa_warns_and_cites_articles_18_and_57_in_four_languages(
     assert "data_sensitive" not in detect_topics("Puis-je vendre du matériel médical en ligne ?")
 
 
+def test_health_data_terms_are_sensitive_in_qa_four_languages() -> None:
+    agent = StartupLawAgent(_offline())
+    cases = {
+        "en": [
+            "Can my app collect users' blood type?",
+            "Can my app collect users' heart rate?",
+            "Can my app collect users' illness?",
+            "Can my app collect users' illnesses?",
+            "Can my app collect users' disease?",
+        ],
+        "fr": [
+            "Puis-je collecter le groupe sanguin des utilisateurs ?",
+            "Puis-je collecter le rythme cardiaque de mes clients ?",
+            "Puis-je collecter les maladies de mes clients ?",
+            "Puis-je conserver les dossiers des malades dans ma clinique ?",
+        ],
+        "ar": [
+            "هل يمكنني جمع فصيلة الدم للمستخدمين؟",
+            "هل يمكنني جمع معدل ضربات القلب للزبائن؟",
+            "هل يمكنني جمع معلومات عن الأمراض؟",
+        ],
+        "ary-dz": [
+            "واش نقدر نجمع فصيلة دم الزبائن؟",
+            "واش نقدر نجمع نبضات القلب تاع الزبائن؟",
+            "واش نقدر نجمع معلومات على المرضى؟",
+        ],
+    }
+    needles = {
+        "en": ("prohibited", "exception in art. 18", "see a lawyer before collecting it"),
+        "fr": ("interdit", "exception de l'art. 18", "consultez un avocat"),
+        "ar": ("محظورة", "استثناء من المادة 18", "استشر محامياً"),
+        "ary-dz": ("محظورة", "استثناء من المادة 18", "استشر محامياً"),
+    }
+    for lang, questions in cases.items():
+        for question in questions:
+            assert detect_topics(question)[0] == "data_sensitive", (lang, question, detect_topics(question))
+            response = agent.ask(question, history=[])
+            assert response.language == lang, (lang, question, response.language)
+            assert response.refused is False
+            first = response.answer.splitlines()[0].lower()
+            for needle in needles[lang]:
+                assert needle.lower() in first, (lang, question, needle, first)
+            assert any("18-07 (Art. 18)" in c for c in response.citations), (lang, question)
+            assert any("18-07 (Art. 57)" in c for c in response.citations), (lang, question)
+
+
+def test_health_data_terms_are_sensitive_in_check_my_startup() -> None:
+    for phrase in ("blood type", "heart rate", "illness", "illnesses", "disease", "diseases"):
+        assert normalize_answer("collects_personal_data", phrase) == "sensitive", phrase
+    for phrase in (
+        "groupe sanguin",
+        "rythme cardiaque",
+        "fréquence cardiaque",
+        "maladie",
+        "maladies",
+        "dossiers des malades",
+    ):
+        assert normalize_answer("collects_personal_data", phrase) == "sensitive", phrase
+    for phrase in ("فصيلة الدم", "معدل ضربات القلب", "نبضات القلب", "أمراض", "مرض", "ملفات المرضى"):
+        assert normalize_answer("collects_personal_data", phrase) == "sensitive", phrase
+
+    fitness = extract_facts("Fitness app tracking heart rate and illnesses")
+    assert fitness["facts"]["collects_personal_data"] == "sensitive"
+    clinic = extract_facts("Une clinique avec dossiers des malades")
+    assert clinic["facts"]["collects_personal_data"] == "sensitive"
+
+    # The checklist applies sensitive data first with the Art. 18 prohibition.
+    state = new_check_state("Fitness app tracking heart rate and illnesses")
+    res = _drain(state, _offline(), default="not_sure")
+    assert res["status"] == "checklist"
+    assert _section_topics(res["checklist"], "applies")[0] == "data_sensitive"
+    sensitive = next(
+        item
+        for item in res["checklist"]["sections"][0]["items"]
+        if item["topic_id"] == "data_sensitive"
+    )
+    what_risk = (sensitive["what"] + " " + sensitive["risk"]).lower()
+    assert "prohibited" in what_risk and "art. 18" in what_risk
+
+
+def test_negated_data_phrases_do_not_count_as_collection() -> None:
+    cases = (
+        ("no accounts", "A blog with no accounts"),
+        ("without user accounts", "A blog without user accounts"),
+        ("sans compte", "Un blog sans compte"),
+        ("بدون حسابات", "مدونة بدون حسابات"),
+        ("nothing about health", "A blog with nothing about health"),
+    )
+    for phrase, description in cases:
+        assert normalize_answer("collects_personal_data", phrase) == "none", phrase
+        extracted = extract_facts(description)
+        assert extracted["facts"]["collects_personal_data"] == "none", description
+        assert not any(topic.startswith("data_") for topic in detect_topics(description)), (
+            description,
+            detect_topics(description),
+        )
+
+    # A negated account phrase does not hide a positive data collection phrase.
+    mixed = extract_facts("A blog with no accounts but we collect phone numbers")
+    assert mixed["facts"]["collects_personal_data"] == "contact"
+    # Negated health phrases never trigger the sensitive-data checklist item.
+    health_neg = extract_facts("A blog with nothing about health")
+    assert health_neg["facts"]["collects_personal_data"] != "sensitive"
+    state = new_check_state("A blog with no accounts")
+    res = _drain(state, _offline(), default="not_sure")
+    assert "data_sensitive" in _section_topics(res["checklist"], "not_covered")
+
+
 def test_parse_action_accepts_only_fixed_shapes_and_strips_extra_text() -> None:
     assert parse_action('{"action":"ask_question","fact_id":"company_form"}') == {
         "action": "ask_question",
