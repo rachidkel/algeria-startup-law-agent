@@ -124,9 +124,7 @@ def _ui_labels(lang: str) -> dict[str, str]:
         "section_applies", "section_may_apply", "section_not_covered",
         "what", "why", "risk", "source", "final_disclaimer",
     )
-    labels = {key: i18n.text(lang, key) for key in keys}
-    labels["not_legal_advice"] = i18n.beta_label(lang)
-    return labels
+    return {key: i18n.text(lang, key) for key in keys}
 
 
 def _record(state: dict[str, Any], steps: list[str], text: str) -> None:
@@ -163,7 +161,6 @@ def _payload(state: dict[str, Any], steps: list[str]) -> dict[str, Any]:
         "question": None,
         "checklist": None,
         "refused": False,
-        "not_legal_advice": i18n.beta_label(lang),
         "labels": _ui_labels(lang),
         "progress": {"steps_used": state["steps_used"], "max_steps": MAX_STEPS},
     }
@@ -1006,7 +1003,6 @@ def build_checklist(state: dict[str, Any]) -> dict[str, Any]:
             "may_apply": len(buckets["may_apply"]),
             "not_covered": len(buckets["not_covered"]),
         },
-        "not_legal_advice": i18n.beta_label(lang),
         "disclaimer": i18n.text(lang, "final_disclaimer"),
     }
 

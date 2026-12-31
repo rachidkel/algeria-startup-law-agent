@@ -68,11 +68,9 @@ def test_office_answer_card_sections_and_proof(browser, offline_url) -> None:
         page.goto(offline_url + "/office", wait_until="domcontentloaded")
         page.wait_for_function("window.__officeReady === true", timeout=30000)
         assert "LexDZ" in page.title()
-        assert page.locator("#betaBadge").inner_text() == "Beta - not legal advice"
         page.fill("#input", "Can I store my customers' phone numbers on AWS?")
         page.press("#input", "Enter")
         page.wait_for_selector("#answerCard.show .section.answer", timeout=15000)
-        assert page.locator("#betaBadge").inner_text() == "Beta - not legal advice"
         page.wait_for_function("document.querySelectorAll('#answerCard .section').length === 4", timeout=10000)
         assert page.locator("#answerCard .section.duty").count() == 1
         assert page.locator("#answerCard .section.risk").count() == 1
@@ -102,7 +100,6 @@ def test_office_arabic_answer_is_rtl_and_arabic_proof(browser, offline_url) -> N
         page.press("#input", "Enter")
         page.wait_for_selector("#answerCard.show .section.answer", timeout=15000)
         assert page.locator("#answerCard").get_attribute("dir") == "rtl"
-        assert page.locator("#betaBadge").inner_text() == "نسخة تجريبية - ليست استشارة قانونية"
         assert "ملخص المادة" in page.locator("#proofBlock summary").inner_text()
         text = page.locator("#answerBody").inner_text()
         assert "Law/Decree" not in text and "Check & reserve" not in text
@@ -150,14 +147,12 @@ def test_text_chat_streams_formatted_answer_with_proof(browser, offline_url) -> 
     try:
         page.goto(offline_url + "/chat", wait_until="domcontentloaded")
         assert "LexDZ" in page.title()
-        assert page.locator("#betaBadge").inner_text() == "Beta - not legal advice"
         page.fill("#input", "Can I store my customers' phone numbers on AWS?")
         page.click("#sendBtn")
         page.wait_for_selector(".msg.bot:not(.draft) .proof", timeout=15000)
         bot = page.locator(".msg.bot:not(.draft)").last
         assert bot.locator(".msg-body strong").count() == 4
         assert "From your question" in bot.locator(".msg-body").inner_text()
-        assert page.locator("#betaBadge").inner_text() == "Beta - not legal advice"
         assert bot.locator(".feedback-btn").count() == 1
         assert "Article summary" in bot.locator(".proof summary").inner_text()
         assert bot.locator(".fallback-note").count() == 0
@@ -169,7 +164,7 @@ def test_text_chat_streams_formatted_answer_with_proof(browser, offline_url) -> 
         ctx.close()
 
 
-def test_beta_badge_localizes_and_wrong_answer_feedback_is_stored(browser, tmp_path) -> None:
+def test_wrong_answer_feedback_is_stored_in_both_uis(browser, tmp_path) -> None:
     import json
 
     feedback_path = tmp_path / "feedback.jsonl"
@@ -179,13 +174,11 @@ def test_beta_badge_localizes_and_wrong_answer_feedback_is_stored(browser, tmp_p
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         try:
-            # Text chat: default EN badge, then localized FR badge after a French answer.
+            # Text chat: wrong-answer feedback in French.
             page.goto(url + "/chat", wait_until="domcontentloaded")
-            assert page.locator("#betaBadge").inner_text() == "Beta - not legal advice"
             page.fill("#input", "J'ai une base de données clients, quelles sont mes obligations ?")
             page.press("#input", "Enter")
             page.wait_for_selector(".msg.bot:not(.draft) .proof", timeout=15000)
-            assert page.locator("#betaBadge").inner_text() == "Bêta - pas un avis juridique"
             bot = page.locator(".msg.bot:not(.draft)").last
             bot.locator(".feedback-btn").click()
             note = bot.locator(".feedback-note")
@@ -198,15 +191,13 @@ def test_beta_badge_localizes_and_wrong_answer_feedback_is_stored(browser, tmp_p
             assert records[0]["question"] == "J'ai une base de données clients, quelles sont mes obligations ?"
             assert "41 bis" in records[0]["answer"]
 
-            # 3D office: badge and feedback button in the answer card footer.
+            # 3D office: feedback button in the answer card footer.
             page.goto(url + "/office", wait_until="domcontentloaded")
             page.wait_for_function("window.__officeReady === true", timeout=30000)
-            assert page.locator("#betaBadge").inner_text() == "Beta - not legal advice"
             assert not page.locator("#feedbackRow").is_visible()
             page.fill("#input", "Can I store my customers' phone numbers on AWS?")
             page.press("#input", "Enter")
             page.wait_for_selector("#answerCard.show .section.answer", timeout=15000)
-            assert page.locator("#betaBadge").inner_text() == "Beta - not legal advice"
             assert page.locator("#feedbackRow").is_visible()
             page.locator("#feedbackBtn").click()
             page.wait_for_function(
@@ -251,7 +242,7 @@ def test_chat_check_my_startup_offline_flow_and_arabic_rtl(browser, offline_url)
         assert "marketing" in page.locator("#checkQText").inner_text()
         page.click('#checkOptions .check-option[data-key="yes"]')
         page.wait_for_selector("#checkChecklist:not([hidden])", timeout=15000)
-        assert page.locator("#checkChecklist .check-badge").inner_text() == "Beta - not legal advice"
+        assert page.locator("#checkChecklist .check-badge").count() == 0
         assert page.locator("#checkChecklist .check-section > h3").all_inner_texts() == [
             "Applies to you (9)",
             "May apply — ask a lawyer (1)",
@@ -283,7 +274,7 @@ def test_chat_check_my_startup_offline_flow_and_arabic_rtl(browser, offline_url)
         assert page.locator("#checkChecklist").is_hidden()
         assert page.locator("#checkDescription").input_value() == ""
 
-        # Arabic business: RTL panel, localized labels/badge and RTL checklist.
+        # Arabic business: RTL panel, localized labels and RTL checklist.
         page.fill("#checkDescription", "أريد إطلاق متجر إلكتروني لبيع الملابس عبر الإنترنت")
         page.click("#checkStartBtn")
         page.wait_for_selector("#checkQuestion:not([hidden])", timeout=15000)
@@ -291,14 +282,17 @@ def test_chat_check_my_startup_offline_flow_and_arabic_rtl(browser, offline_url)
         assert panel.get_attribute("dir") == "rtl"
         assert panel.get_attribute("lang") == "ar"
         assert page.locator("#checkTitle").inner_text() == "افحص مشروعي الناشئ"
-        assert page.locator("#betaBadge").inner_text() == "نسخة تجريبية - ليست استشارة قانونية"
+        assert page.locator("#betaBadge, .beta-badge").count() == 0
         assert "معطيات" in page.locator("#checkQText").inner_text()
         page.click("#checkBuildBtn")
         page.wait_for_selector("#checkChecklist:not([hidden])", timeout=15000)
         headings = page.locator("#checkChecklist .check-section > h3").all_inner_texts()
         assert headings[0].startswith("تنطبق عليك (")
         assert headings[2].startswith("غير مشمولة")
-        assert "ليست استشارة قانونية" in page.locator("#checkChecklist .check-badge").inner_text()
+        assert page.locator("#checkChecklist .check-badge").count() == 0
+        disclaimer_text = page.locator("#checkChecklist .check-disclaimer").inner_text()
+        assert "JORADP" in disclaimer_text
+        assert "ليست استشارة قانونية" in disclaimer_text
         assert not errors, errors
     finally:
         ctx.close()
@@ -347,7 +341,8 @@ def test_office_check_my_startup_panel_steps_bubble_and_qa_handoff(browser, offl
         ).first.inner_text()
         assert applies.first.locator(".check-field").count() == 4
         assert applies.first.locator(".check-src-list li").count() >= 1
-        assert page.locator("#checkChecklist .check-badge").inner_text() == "Beta - not legal advice"
+        assert page.locator("#checkChecklist .check-badge").count() == 0
+        assert "not legal advice" in page.locator("#checkChecklist .check-disclaimer").inner_text().lower()
         assert page.locator("#bubbleText").inner_text() == "Building your checklist from the local legal texts."
         box = page.locator("#checkPanel").bounding_box()
         assert box and box["x"] >= -1 and box["x"] + box["width"] <= 1281
@@ -368,6 +363,46 @@ def test_office_check_my_startup_panel_steps_bubble_and_qa_handoff(browser, offl
         assert page.locator("#answerCard").is_hidden()
         page.click("#checkClose")
         assert page.locator("#checkPanel").is_hidden()
+        assert not errors, errors
+    finally:
+        ctx.close()
+
+
+def test_beta_badge_gone_and_disclaimers_present_on_both_pages(browser, offline_url) -> None:
+    ctx = browser.new_context(viewport={"width": 1280, "height": 860})
+    page = ctx.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    try:
+        # Text chat: no badge before or after a French answer; disclaimer stays visible.
+        page.goto(offline_url + "/chat", wait_until="domcontentloaded")
+        assert page.locator("#betaBadge, .beta-badge, .check-badge").count() == 0
+        disclaimer = page.locator(".disclaimer")
+        assert disclaimer.is_visible()
+        text = disclaimer.inner_text()
+        assert "Informational only" in text
+        assert "not legal advice" in text
+        assert "JORADP" in text
+        page.fill("#input", "J'ai une base de données clients, quelles sont mes obligations ?")
+        page.press("#input", "Enter")
+        page.wait_for_selector(".msg.bot:not(.draft) .proof", timeout=15000)
+        assert page.locator("#betaBadge, .beta-badge").count() == 0
+        assert disclaimer.is_visible()
+
+        # 3D office: no badge, and the answer card keeps its disclaimer.
+        page.goto(offline_url + "/office", wait_until="domcontentloaded")
+        page.wait_for_function("window.__officeReady === true", timeout=30000)
+        assert page.locator("#betaBadge, .beta-badge, .check-badge").count() == 0
+        page.fill("#input", "Can I store my customers' phone numbers on AWS?")
+        page.press("#input", "Enter")
+        page.wait_for_selector("#answerCard.show .section.answer", timeout=15000)
+        assert page.locator("#betaBadge, .beta-badge").count() == 0
+        note = page.locator("#answerCard .card-note")
+        assert note.is_visible()
+        note_text = note.inner_text()
+        assert "Informational only" in note_text
+        assert "not legal advice" in note_text
+        assert "JORADP" in note_text
         assert not errors, errors
     finally:
         ctx.close()

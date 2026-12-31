@@ -39,7 +39,6 @@ from src.startup_extract import (
 )
 from src.startup_i18n import (
     AR_LANGS,
-    BETA_LABELS,
     FACT_LABELS,
     LANGS,
     OPTION_LABELS,
@@ -63,7 +62,6 @@ PAYLOAD_KEYS = {
     "question",
     "checklist",
     "refused",
-    "not_legal_advice",
     "labels",
     "progress",
 }
@@ -185,8 +183,8 @@ def test_online_shop_offline_questionnaire_and_checklist() -> None:
     assert res["history"] == res["steps"]
     assert res["checklist"] is None
     assert res["refused"] is False
-    assert res["not_legal_advice"] == BETA_LABELS["en"]
-    assert res["labels"]["not_legal_advice"] == BETA_LABELS["en"]
+    assert "not_legal_advice" not in res
+    assert "not_legal_advice" not in res["labels"]
     assert res["labels"]["what"] == "What to do"
 
     # Answering one fact returns the next question, never more than one at a time.
@@ -225,7 +223,7 @@ def test_online_shop_offline_questionnaire_and_checklist() -> None:
     ]
     assert _section_topics(checklist, "may_apply") == ["auto_entrepreneur"]
     assert _section_topics(checklist, "not_covered") == ["crypto", "data_sensitive"]
-    assert checklist["not_legal_advice"] == BETA_LABELS["en"]
+    assert "not_legal_advice" not in checklist
     assert checklist["disclaimer"] == i18n_text("en", "final_disclaimer")
     assert [f["fact_id"] for f in checklist["facts_summary"]] == list(FACT_ORDER)
     assert "Applies to you: 9" in final["message"]
@@ -1104,9 +1102,8 @@ def test_i18n_is_complete_and_fixed_lists_stay_consistent() -> None:
     assert AR_LANGS == ("ar", "ary-dz")
     assert MAX_STEPS == 8
     assert MAX_MODEL_CALLS == 12
-    assert set(BETA_LABELS) == set(LANGS)
     for lang in LANGS:
-        assert BETA_LABELS[lang]
+        assert i18n_text(lang, "final_disclaimer").strip()
         for key, table in STRINGS.items():
             assert set(table) == set(LANGS), (key, table)
             assert table[lang] and table[lang].strip(), (key, lang)
@@ -1156,7 +1153,7 @@ def test_checklist_fields_are_localized_and_source_curated_in_four_languages() -
         built[lang] = checklist
         assert checklist["language"] == lang
         assert checklist["built_by"] == "code"
-        assert checklist["not_legal_advice"] == BETA_LABELS[lang]
+        assert "not_legal_advice" not in checklist
         assert checklist["disclaimer"] == i18n_text(lang, "final_disclaimer")
         assert checklist["counts"] == {"applies": 9, "may_apply": 1, "not_covered": 2}
         # sas and startup_label are hidden unless relevant (2 topics hidden here).
@@ -1878,7 +1875,10 @@ def test_http_check_full_flow_validation_localization_and_reset() -> None:
         assert data["status"] == "checklist"
         assert data["checklist"]["counts"] == {"applies": 9, "may_apply": 1, "not_covered": 2}
         assert data["checklist"]["built_by"] == "code"
-        assert data["checklist"]["not_legal_advice"] == BETA_LABELS["en"]
+        assert "not_legal_advice" not in data
+        assert "not_legal_advice" not in data["checklist"]
+        assert "not_legal_advice" not in data["labels"]
+        assert data["checklist"]["disclaimer"] == i18n_text("en", "final_disclaimer")
         assert set(data) == PAYLOAD_KEYS
         assert "SECRET_DESC_MARKER" not in raw
 
@@ -1918,7 +1918,8 @@ def test_http_check_full_flow_validation_localization_and_reset() -> None:
         assert data["status"] == "checklist"
         assert data["language"] == "ar"
         assert data["checklist"]["sections"][0]["title"] == i18n_text("ar", "section_applies")
-        assert data["checklist"]["not_legal_advice"] == BETA_LABELS["ar"]
+        assert "not_legal_advice" not in data["checklist"]
+        assert data["checklist"]["disclaimer"] == i18n_text("ar", "final_disclaimer")
         assert re.search(r"[\u0600-\u06FF]", data["checklist"]["sections"][0]["items"][0]["what"])
 
         # Evasion in the description is refused with the existing refusal filter.

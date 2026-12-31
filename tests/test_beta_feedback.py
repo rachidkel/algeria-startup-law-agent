@@ -1,4 +1,4 @@
-"""Tests for the beta/not-legal-advice badge, local wrong-answer feedback, and review docs."""
+"""Tests for local wrong-answer feedback, disclaimers, and review docs."""
 
 from __future__ import annotations
 
@@ -13,12 +13,12 @@ from src.config import BASE_DIR, Settings
 from src.office_ui import OFFICE_PAGE
 from src.web import DEFAULT_FEEDBACK_PATH, HTML_PAGE, create_server
 
-BETA_LABELS = {
-    "en": "Beta - not legal advice",
-    "fr": "Bêta - pas un avis juridique",
-    "ar": "نسخة تجريبية - ليست استشارة قانونية",
-    "ary-dz": "نسخة تجريبية - ماشي استشارة قانونية",
-}
+REMOVED_BADGE_LABELS = (
+    "Beta - not legal advice",
+    "Bêta - pas un avis juridique",
+    "نسخة تجريبية - ليست استشارة قانونية",
+    "نسخة تجريبية - ماشي استشارة قانونية",
+)
 
 FEEDBACK_STORED = {
     "en": "Your question and this answer were stored locally. No name or contact details were collected.",
@@ -123,13 +123,32 @@ def test_feedback_api_stores_only_question_and_answer_locally(tmp_path: Path) ->
         assert len(feedback_path.read_text(encoding="utf-8").splitlines()) == 2
 
 
-def test_beta_badge_and_feedback_hooks_in_both_pages() -> None:
+def test_beta_badge_removed_but_disclaimers_kept_in_both_pages() -> None:
+    from src import startup_i18n
+
     for name, page in (("chat", HTML_PAGE), ("office", OFFICE_PAGE)):
-        assert 'id="betaBadge"' in page, name
-        assert ">Beta - not legal advice<" in page, name
+        assert 'id="betaBadge"' not in page, name
+        assert "beta-badge" not in page, name
+        assert "check-badge" not in page, name
+        assert "BETA_LABELS" not in page, name
+        assert "setBetaLanguage" not in page, name
+        assert "not_legal_advice" not in page, name
+        for label in REMOVED_BADGE_LABELS:
+            assert label not in page, (name, label)
+        assert "Informational only — not legal advice" in page, name
+        assert "JORADP" in page, name
+
+    assert not hasattr(startup_i18n, "BETA_LABELS")
+    assert not hasattr(startup_i18n, "beta_label")
+    for lang in ("en", "fr", "ar", "ary-dz"):
+        disclaimer = startup_i18n.text(lang, "final_disclaimer")
+        assert "JORADP" in disclaimer, lang
+        assert disclaimer.strip(), lang
+
+
+def test_feedback_hooks_in_both_pages() -> None:
+    for name, page in (("chat", HTML_PAGE), ("office", OFFICE_PAGE)):
         assert "/api/feedback" in page, name
-        for label in BETA_LABELS.values():
-            assert label in page, (name, label)
         for button in FEEDBACK_BUTTONS.values():
             assert button in page, (name, button)
         for stored in FEEDBACK_STORED.values():
@@ -197,7 +216,8 @@ def test_lawyer_review_checklist_lists_claims_articles_and_honest_statuses() -> 
 def test_readme_describes_beta_feedback_and_actual_eval_behavior() -> None:
     readme = (BASE_DIR / "README.md").read_text(encoding="utf-8")
     for needle in (
-        "Beta - not legal advice",
+        "Informational only — not legal advice",
+        "JORADP",
         "/api/feedback",
         "data/feedback.jsonl",
         "docs/lawyer_review.md",
@@ -205,9 +225,9 @@ def test_readme_describes_beta_feedback_and_actual_eval_behavior() -> None:
         "--answers-out",
         "eval/gemini_answers.md",
         "no automatic Yes/No prefix",
-        "135 core",
-        "8 Playwright UI smoke tests",
-        "143 tests",
+        "136 core",
+        "9 Playwright UI smoke tests",
+        "145 tests",
         "medical-app",
         "clothing-seller",
         "bakery",
@@ -254,6 +274,9 @@ def test_readme_describes_beta_feedback_and_actual_eval_behavior() -> None:
         "134 tests",
         "132 core",
         "140 tests",
+        "135 core",
+        "8 Playwright UI smoke tests",
+        "143 tests",
         "10/37",
         "36 articles",
         "37 article records",

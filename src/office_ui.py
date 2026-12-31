@@ -85,11 +85,6 @@ OFFICE_PAGE = r"""<!DOCTYPE html>
   .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
   .badge.thinking { background: rgba(180,83,9,.1); color: var(--amber); border-color: rgba(180,83,9,.3); }
   .badge.refused { background: rgba(185,28,28,.09); color: var(--danger); border-color: rgba(185,28,28,.3); }
-  .beta-badge {
-    display: inline-flex; align-items: center; white-space: nowrap;
-    font-size: .67rem; font-weight: 700; padding: 5px 11px; border-radius: 999px;
-    background: rgba(180,83,9,.08); color: var(--amber); border: 1px solid rgba(180,83,9,.28);
-  }
   .prayer {
     display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
     font-size: .65rem; font-weight: 600; padding: 5px 10px; border-radius: 999px;
@@ -365,13 +360,11 @@ OFFICE_PAGE = r"""<!DOCTYPE html>
   .check-answer-row input { flex: 1; min-width: 150px; }
   .check-steps-wrap { padding: 9px 11px; border-radius: 10px; background: rgba(29,78,216,.05); border: 1px solid rgba(29,78,216,.14); }
   .check-steps-wrap h3 { margin: 0 0 5px; font-size: .66rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--blue); }
-  .check-panel[dir="rtl"] .check-qmeta, .check-panel[dir="rtl"] .check-steps-wrap h3,
-  .check-panel[dir="rtl"] .check-badge { letter-spacing: 0; text-transform: none; }
+  .check-panel[dir="rtl"] .check-qmeta, .check-panel[dir="rtl"] .check-steps-wrap h3 { letter-spacing: 0; text-transform: none; }
   .check-steps { margin: 0; padding-inline-start: 18px; font-size: .76rem; color: var(--ink-soft); line-height: 1.5; display: flex; flex-direction: column; gap: 2px; }
   .check-result { padding: 10px 11px; border-radius: 10px; background: rgba(255,255,255,.55); border: 1px solid var(--line); font-size: .82rem; line-height: 1.55; white-space: pre-wrap; }
   .check-result.refused { border-color: rgba(185,28,28,.35); color: var(--danger); }
   .check-checklist { display: flex; flex-direction: column; gap: 10px; }
-  .check-badge { align-self: flex-start; font-size: .67rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: rgba(180,83,9,.08); color: var(--amber); border: 1px solid rgba(180,83,9,.28); }
   .check-facts { padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.55); border: 1px solid var(--line); font-size: .78rem; }
   .check-facts summary { cursor: pointer; font-weight: 700; color: var(--teal); }
   .check-facts ul { margin: 6px 0 0; padding-inline-start: 18px; line-height: 1.55; }
@@ -428,7 +421,6 @@ OFFICE_PAGE = r"""<!DOCTYPE html>
   </div>
   <p class="hud-help">Ask a question. The agent checks the Algerian texts, then turns to you and reads a short four-line answer.</p>
   <div class="hud-row">
-    <span class="beta-badge" id="betaBadge" lang="en">Beta - not legal advice</span>
     <span class="badge" id="statusBadge" role="status" aria-live="polite">Ready</span>
     <span class="prayer" id="prayerChip" title="Next prayer in Algiers">🕌 <span id="prayerLabel">…</span></span>
     <a class="ghost" href="/chat">Text chat</a>
@@ -2198,7 +2190,6 @@ const ttsBtn = document.getElementById('ttsBtn');
 const langSel = document.getElementById('langSel');
 const closeCard = document.getElementById('closeCard');
 const waveBtn = document.getElementById('waveBtn');
-const betaBadge = document.getElementById('betaBadge');
 const feedbackRow = document.getElementById('feedbackRow');
 const feedbackBtn = document.getElementById('feedbackBtn');
 const feedbackNote = document.getElementById('feedbackNote');
@@ -2209,13 +2200,6 @@ let bubbleTimer = null;
 let lastQuestion = '';
 let lastAnswer = '';
 let lastLanguage = 'en';
-
-const BETA_LABELS = {
-  en: 'Beta - not legal advice',
-  fr: 'Bêta - pas un avis juridique',
-  ar: 'نسخة تجريبية - ليست استشارة قانونية',
-  'ary-dz': 'نسخة تجريبية - ماشي استشارة قانونية'
-};
 
 const FEEDBACK_TEXT = {
   en: {
@@ -2241,15 +2225,7 @@ const FEEDBACK_TEXT = {
 };
 
 function languageKey(lang) {
-  return Object.prototype.hasOwnProperty.call(BETA_LABELS, lang) ? lang : 'en';
-}
-
-function setBetaLanguage(lang) {
-  const key = languageKey(lang);
-  betaBadge.textContent = BETA_LABELS[key];
-  betaBadge.lang = key === 'ary-dz' ? 'ar-DZ' : (key === 'ar' ? 'ar' : key);
-  if (key === 'ar' || key === 'ary-dz') betaBadge.setAttribute('dir', 'rtl');
-  else betaBadge.removeAttribute('dir');
+  return Object.prototype.hasOwnProperty.call(FEEDBACK_TEXT, lang) ? lang : 'en';
 }
 
 function resetFeedback(lang) {
@@ -2628,7 +2604,6 @@ function showAnswer(data) {
   const refused = !!data.refused;
   const rtl = data.language === 'ar' || data.language === 'ary-dz' || /[\u0600-\u06FF]/.test(data.answer || '');
   lastAnswer = String(data.answer || '');
-  setBetaLanguage(data.language);
   resetFeedback(data.language);
   feedbackRow.hidden = false;
   poseUntil = Date.now() + Math.max(6000, Math.min(18000, lastAnswer.length * 25));
@@ -2896,11 +2871,6 @@ function renderCheckChecklist(data, labels, intro) {
     lead.textContent = intro;
     checkChecklist.appendChild(lead);
   }
-  const badge = document.createElement('span');
-  badge.className = 'check-badge';
-  badge.textContent = data.not_legal_advice || labels.not_legal_advice || '';
-  checkChecklist.appendChild(badge);
-
   const facts = Array.isArray(data.facts_summary) ? data.facts_summary : [];
   if (facts.length) {
     const details = document.createElement('details');
@@ -2968,7 +2938,6 @@ function checkRender(payload) {
   checkPanel.setAttribute('dir', rtl ? 'rtl' : 'ltr');
   checkPanel.setAttribute('lang', lang === 'ary-dz' ? 'ar-DZ' : lang);
   checkApplyLabels(labels);
-  setBetaLanguage(lang);
 
   checkFallback.hidden = !payload.fallback;
   checkFallback.textContent = payload.fallback ? (labels.fallback_notice || '') : '';
