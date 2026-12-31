@@ -15,13 +15,6 @@ def _t(en: str, fr: str, ar: str, ary: str) -> dict[str, str]:
     return {"en": en, "fr": fr, "ar": ar, "ary-dz": ary}
 
 
-BETA_LABELS: dict[str, str] = {
-    "en": "Beta - not legal advice",
-    "fr": "Bêta - pas un avis juridique",
-    "ar": "نسخة تجريبية - ليست استشارة قانونية",
-    "ary-dz": "نسخة تجريبية - ماشي استشارة قانونية",
-}
-
 STRINGS: dict[str, dict[str, str]] = {
     "title": _t(
         "Check my startup",
@@ -575,7 +568,3 @@ def option_label(lang: str, fact_id: str, key: str) -> str:
 def topic_name(lang: str, topic_id: str) -> str:
     table = TOPIC_NAMES.get(topic_id, {})
     return table.get(lang) or table.get("en") or topic_id
-
-
-def beta_label(lang: str) -> str:
-    return BETA_LABELS.get(lang) or BETA_LABELS["en"]

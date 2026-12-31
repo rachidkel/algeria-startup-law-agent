@@ -84,11 +84,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
     background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(34,197,94,0.35);
     white-space: nowrap;
   }
-  .beta-badge {
-    font-size: 0.76rem; font-weight: 600; padding: 5px 10px; border-radius: 999px;
-    background: rgba(251, 191, 36, 0.1); color: var(--amber);
-    border: 1px solid rgba(251, 191, 36, 0.35); white-space: nowrap;
-  }
   .toggle-btn {
     background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
     padding: 6px 11px; border-radius: 9px; font-size: 0.8rem; cursor: pointer;
@@ -243,11 +238,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
   }
   .check-result.refused { border-color: rgba(251, 191, 36, 0.4); }
   .check-checklist { display: flex; flex-direction: column; gap: 12px; }
-  .check-badge {
-    align-self: flex-start; font-size: 0.76rem; font-weight: 600; padding: 4px 10px;
-    border-radius: 999px; background: rgba(251, 191, 36, 0.1); color: var(--amber);
-    border: 1px solid rgba(251, 191, 36, 0.35);
-  }
   .check-facts {
     padding: 9px 12px; border-radius: 10px; background: var(--panel-2);
     border: 1px solid var(--border); font-size: 0.84rem;
@@ -311,7 +301,6 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <a class="toggle-btn" href="/office">Open 3D Office</a>
       <button class="toggle-btn" id="checkToggle" type="button" aria-expanded="false" aria-controls="checkPanel">Check my startup</button>
       <button class="toggle-btn" id="toggleIngest" type="button" aria-expanded="false" aria-controls="ingestPanel">+ Add Arabic Data</button>
-      <span class="beta-badge" id="betaBadge" lang="en">Beta - not legal advice</span>
       <span class="badge" id="modeBadge" role="status" aria-live="polite">Ready</span>
     </div>
   </header>
@@ -409,7 +398,6 @@ const ingestPanel = document.getElementById('ingestPanel');
 const ingestSubmit = document.getElementById('ingestSubmit');
 const ingestStatus = document.getElementById('ingestStatus');
 const srStatus = document.getElementById('srStatus');
-const betaBadge = document.getElementById('betaBadge');
 let busy = false;
 
 const FALLBACK_NOTES = {
@@ -417,13 +405,6 @@ const FALLBACK_NOTES = {
   fr: "L'IA en direct est temporairement indisponible — réponse hors ligne vérifiée à partir du corpus juridique local.",
   ar: 'الذكاء الاصطناعي المباشر غير متاح مؤقتاً — هذه إجابة محلية موثّقة من النصوص القانونية المحلية.',
   'ary-dz': 'الذكاء الاصطناعي المباشر ما راهوش متاح دوكا — هادي إجابة محلية موثّقة من النصوص القانونية.'
-};
-
-const BETA_LABELS = {
-  en: 'Beta - not legal advice',
-  fr: 'Bêta - pas un avis juridique',
-  ar: 'نسخة تجريبية - ليست استشارة قانونية',
-  'ary-dz': 'نسخة تجريبية - ماشي استشارة قانونية'
 };
 
 const FEEDBACK_LABELS = {
@@ -450,15 +431,7 @@ const FEEDBACK_LABELS = {
 };
 
 function languageKey(lang) {
-  return Object.prototype.hasOwnProperty.call(BETA_LABELS, lang) ? lang : 'en';
-}
-
-function setBetaLanguage(lang) {
-  const key = languageKey(lang);
-  betaBadge.textContent = BETA_LABELS[key];
-  betaBadge.lang = key === 'ary-dz' ? 'ar-DZ' : (key === 'ar' ? 'ar' : key);
-  if (key === 'ar' || key === 'ary-dz') betaBadge.setAttribute('dir', 'rtl');
-  else betaBadge.removeAttribute('dir');
+  return Object.prototype.hasOwnProperty.call(FEEDBACK_LABELS, lang) ? lang : 'en';
 }
 
 function isArabic(text) {
@@ -743,7 +716,6 @@ async function sendQuestion(q) {
     }
   }
   draft.remove();
-  setBetaLanguage(data.language);
   addMsg(data.answer, 'bot', data, { question: q });
   const complexTag = data.is_complex ? ' • multi-ref' : '';
   const proofCount = (data.article_evidence || []).length;
@@ -807,7 +779,6 @@ document.querySelectorAll('.sample-btn').forEach(btn => {
 resetBtn.addEventListener('click', async () => {
   try { await fetch('/api/reset', { method: 'POST' }); } catch (e) {}
   chat.innerHTML = '<div class="msg bot"><div class="msg-body">Conversation reset. Ask a new question!</div></div>';
-  setBetaLanguage('en');
   modeBadge.textContent = 'Ready';
   srStatus.textContent = 'Conversation reset.';
   input.focus();
@@ -955,11 +926,6 @@ function renderCheckChecklist(data, labels, intro) {
     lead.textContent = intro;
     checkChecklist.appendChild(lead);
   }
-  const badge = document.createElement('span');
-  badge.className = 'check-badge';
-  badge.textContent = data.not_legal_advice || labels.not_legal_advice || '';
-  checkChecklist.appendChild(badge);
-
   const facts = Array.isArray(data.facts_summary) ? data.facts_summary : [];
   if (facts.length) {
     const details = document.createElement('details');
@@ -1027,7 +993,6 @@ function checkRender(payload) {
   checkPanel.setAttribute('dir', rtl ? 'rtl' : 'ltr');
   checkPanel.setAttribute('lang', lang === 'ary-dz' ? 'ar-DZ' : lang);
   checkApplyLabels(labels);
-  setBetaLanguage(lang);
 
   checkFallback.hidden = !payload.fallback;
   checkFallback.textContent = payload.fallback ? (labels.fallback_notice || '') : '';
