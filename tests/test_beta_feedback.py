@@ -168,8 +168,14 @@ def test_lawyer_review_checklist_lists_claims_articles_and_honest_statuses() -> 
         assert matches, marker
         return matches[0]
 
+    assert "41 total" in review and "38 compared with official JORADP texts" in review
+    assert "Law 18-07: 20 article records" in review
     dpo = row("**DPO duty:**")
     assert "Art. 41 bis" in dpo and "Compared with JORADP" in dpo
+    sensitive_prohibition = row("**Sensitive data prohibition:**")
+    assert "Art. 18" in sensitive_prohibition and "Compared with JORADP" in sensitive_prohibition
+    sensitive_penalty = row("**Sensitive-data penalty:**")
+    assert "Art. 57" in sensitive_penalty and "Compared with JORADP" in sensitive_penalty
     breach = row("**Breach notification:**")
     assert "Art. 43" in breach and "Compared with JORADP" in breach
     cloud = row("**Foreign cloud / cross-border transfers:**")
@@ -199,9 +205,12 @@ def test_readme_describes_beta_feedback_and_actual_eval_behavior() -> None:
         "--answers-out",
         "eval/gemini_answers.md",
         "no automatic Yes/No prefix",
-        "126 core",
+        "132 core",
         "8 Playwright UI smoke tests",
-        "134 tests",
+        "140 tests",
+        "medical-app",
+        "clothing-seller",
+        "bakery",
         "37-question golden",
         "37/37 golden questions",
         "--dataset heldout",
@@ -212,9 +221,12 @@ def test_readme_describes_beta_feedback_and_actual_eval_behavior() -> None:
         "line-2 duties",
         "34 retrieval chunks",
         "37",
-        "36",
-        "39",
+        "38",
+        "41",
         "25-10",
+        "sensitive data",
+        "Art. 18",
+        "Art. 57",
         "last_reviewed",
         "classifier",
     ):
@@ -238,10 +250,14 @@ def test_readme_describes_beta_feedback_and_actual_eval_behavior() -> None:
         "103 tests",
         "125 core",
         "133 tests",
+        "126 core",
+        "134 tests",
         "10/37",
         "36 articles",
         "37 article records",
         "34 compared with official",
+        "39 article records",
+        "36 compared with official",
         "336 articles",
         "readabl e",
     ):

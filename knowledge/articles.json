@@ -47,6 +47,17 @@
     "law_code": "18-07",
     "law_name": "Law No. 18-07 (10 June 2018) on Personal Data Protection",
     "law_name_ar": "القانون رقم 18-07 المؤرخ في 10 يونيو 2018 المتعلق بحماية الأشخاص الطبيعيين في مجال معالجة المعطيات ذات الطابع الشخصي",
+    "article": "18",
+    "title_en": "Prohibition of Processing Sensitive Data & Exceptions",
+    "title_ar": "المادة 18: حظر معالجة المعطيات الحساسة والاستثناءات",
+    "body_ar": "حظر معالجة المعطيات الحساسة. ومع ذلك، يجوز الترخيص بمعالجة المعطيات الحساسة لأسباب تتعلق بمصلحة عامة ضرورية لضمان ممارسة المسؤول عن المعالجة لمهامه القانونية أو النظامية، أو عندما يمنح الشخص المعني موافقته الصريحة، أو في حالة وجود نص قانوني يجيز ذلك، أو بترخيص من السلطة الوطنية. كما تُسمح معالجة المعطيات الحساسة في الحالات الآتية: (أ) إذا كانت المعالجة ضرورية للدفاع عن المصالح الحيوية للشخص المعني أو لشخص آخر، وكان الشخص المعني غير قادر جسدياً أو قانونياً على إعطاء موافقته؛ (ب) إذا قامت بها، بموافقة الشخص المعني، مؤسسة أو جمعية أو هيئة غير ربحية ذات طابع سياسي أو فلسفي أو ديني أو نقابي، في إطار أنشطتها المشروعة، بشرط أن تقتصر المعالجة على أعضاء تلك الهيئة أو على الأشخاص الذين تربطهم بها اتصالات منتظمة تتعلق بغرضها، وألا تُبلغ المعطيات لأطراف ثالثة دون موافقة الأشخاص المعنيين؛ (ج) إذا تعلقت المعالجة بمعطيات أُعلن عنها بوضوح من طرف الشخص المعني، وكانت موافقته على المعالجة يمكن استنتاجها من تصريحاته؛ (د) إذا كانت المعالجة ضرورية للاعتراف بحق أو ممارسته أو الدفاع عنه أمام القضاء، وتُمَارَس حصراً لهذا الغرض؛ (هـ) معالجة المعطيات الجينية، باستثناء تلك التي يقوم بها الأطباء أو علماء الأحياء واللازمة لممارسة الطب الوقائي أو التشخيص الطبي أو تقديم العلاجات أو الرعاية. وفي جميع الأحوال، تبقى تدابير حماية المعطيات المنصوص عليها في هذا القانون مضمونة.",
+    "body_en": "Processing of sensitive data is prohibited. It may be authorised for indispensable public-interest reasons to guarantee the controller's legal or statutory functions, where the data subject gave express consent, where a legal provision so provides, or with the ANPDP's authorisation. It is also authorised where: (a) necessary to protect the vital interests of the data subject or another person who is physically or legally unable to consent; (b) carried out with the data subject's consent by a non-profit political, philosophical, religious or trade-union body within its lawful activities, only for its members or regular contacts linked to its purpose and without disclosure to third parties without consent; (c) the data were manifestly made public by the data subject and consent to processing can be inferred from their statements; (d) necessary exclusively for the recognition, exercise or defence of a legal claim; (e) genetic data processed by others than physicians or biologists for preventive medicine, medical diagnosis, care or treatment. In all cases, the data protection measures under this law remain guaranteed.",
+    "portal": "https://anpdp.dz/"
+  },
+  {
+    "law_code": "18-07",
+    "law_name": "Law No. 18-07 (10 June 2018) on Personal Data Protection",
+    "law_name_ar": "القانون رقم 18-07 المؤرخ في 10 يونيو 2018 المتعلق بحماية الأشخاص الطبيعيين في مجال معالجة المعطيات ذات الطابع الشخصي",
     "article": "32",
     "title_en": "Prior Information Notice to Data Subjects",
     "title_ar": "المادة 32: إعلام الشخص المعني مسبقاً",
@@ -162,6 +173,17 @@
     "title_ar": "المادة 56: عقوبة المعالجة دون تصريح أو ترخيص (خرق المادة 12)",
     "body_ar": "يُعاقب بالحبس من سنتين (2) إلى خمس (5) سنوات وبغرامة من 200,000 دج إلى 500,000 دج كل من يقوم أو يتسبب في قيام غيره بمعالجة معطيات ذات طابع شخصي دون احترام الشروط المنصوص عليها في المادة 12 من هذا القانون. ويُعاقب بنفس العقوبات كل من أدلى بتصريحات كاذبة أو واصل نشاط المعالجة رغم سحب وصل التصريح أو سحب الترخيص.",
     "body_en": "Anyone who carries out, or causes to be carried out, personal data processing without respecting the conditions laid down in Article 12 is punished by imprisonment of two (2) to five (5) years and a fine of 200,000 to 500,000 DA. The same penalties apply to any person who made false declarations or continued processing activity despite withdrawal of the declaration receipt or withdrawal of the authorization.",
+    "portal": "https://anpdp.dz/"
+  },
+  {
+    "law_code": "18-07",
+    "law_name": "Law No. 18-07 (10 June 2018) on Personal Data Protection",
+    "law_name_ar": "القانون رقم 18-07 المؤرخ في 10 يونيو 2018 المتعلق بحماية الأشخاص الطبيعيين في مجال معالجة المعطيات ذات الطابع الشخصي",
+    "article": "57",
+    "title_en": "Penalty: Processing Sensitive Data Without Express Consent or Legal Basis",
+    "title_ar": "المادة 57: عقوبة معالجة المعطيات الحساسة دون موافقة صريحة أو سند قانوني",
+    "body_ar": "يُعاقب بالحبس من سنتين (2) إلى خمس (5) سنوات وبغرامة من 200,000 دج إلى 500,000 دج كل من يقوم بمعالجة المعطيات الحساسة دون الحصول على الموافقة الصريحة من الشخص المعني وخارج الحالات المنصوص عليها في هذا القانون.",
+    "body_en": "Anyone who processes sensitive data without the express consent of the data subject and outside the cases provided by this law is punished by imprisonment of two (2) to five (5) years and a fine of 200,000 to 500,000 DA.",
     "portal": "https://anpdp.dz/"
   },
   {

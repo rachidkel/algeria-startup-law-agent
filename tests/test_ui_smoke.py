@@ -254,13 +254,19 @@ def test_chat_check_my_startup_offline_flow_and_arabic_rtl(browser, offline_url)
         assert page.locator("#checkChecklist .check-badge").inner_text() == "Beta - not legal advice"
         assert page.locator("#checkChecklist .check-section > h3").all_inner_texts() == [
             "Applies to you (9)",
-            "May apply — ask a lawyer (3)",
-            "Not covered (1)",
+            "May apply — ask a lawyer (1)",
+            "Not covered (2)",
         ]
         assert page.locator("#checkChecklist .check-facts[open]").count() == 1
         assert page.locator("#checkChecklist .check-facts li").count() == 6
         applies = page.locator("#checkChecklist .check-section-applies .check-item")
         assert applies.count() == 9
+        # Uncertain items are grouped under short sub-section titles.
+        groups = page.locator("#checkChecklist .check-group")
+        assert groups.count() == 1
+        assert groups.first.get_attribute("data-group") == "company"
+        assert groups.first.locator(".check-group-title").text_content() == "Company and formalities"
+        assert page.locator("#checkChecklist .check-item-not_covered .check-field").all_inner_texts()
         first = applies.first
         fields = first.locator(".check-field").all_inner_texts()
         assert len(fields) == 4
@@ -328,11 +334,17 @@ def test_office_check_my_startup_panel_steps_bubble_and_qa_handoff(browser, offl
         page.wait_for_selector("#checkChecklist:not([hidden])", timeout=15000)
         assert page.locator("#checkChecklist .check-section > h3").all_inner_texts() == [
             "Applies to you (9)",
-            "May apply — ask a lawyer (3)",
-            "Not covered (1)",
+            "May apply — ask a lawyer (1)",
+            "Not covered (2)",
         ]
         applies = page.locator("#checkChecklist .check-section-applies .check-item")
         assert applies.count() == 9
+        groups = page.locator("#checkChecklist .check-group")
+        assert groups.count() == 1
+        assert groups.first.locator(".check-group-title").text_content() == "Company and formalities"
+        assert "Not assessed as applicable from your answers." in page.locator(
+            "#checkChecklist .check-item-not_covered"
+        ).first.inner_text()
         assert applies.first.locator(".check-field").count() == 4
         assert applies.first.locator(".check-src-list li").count() >= 1
         assert page.locator("#checkChecklist .check-badge").inner_text() == "Beta - not legal advice"

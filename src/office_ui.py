@@ -385,6 +385,8 @@ OFFICE_PAGE = r"""<!DOCTYPE html>
   .check-item-may_apply { border-inline-start-color: var(--amber); }
   .check-item-not_covered { border-inline-start-color: var(--ink-mute); }
   .check-item h4 { margin: 0 0 5px; font-size: .84rem; color: var(--ink); }
+  .check-group { display: flex; flex-direction: column; gap: 7px; }
+  .check-group-title { margin: 4px 0 0; font-size: .68rem; font-weight: 700; color: var(--ink-mute); text-transform: uppercase; letter-spacing: .03em; }
   .check-field { margin: 4px 0; font-size: .78rem; line-height: 1.5; color: var(--ink-soft); }
   .check-field strong { color: var(--ink); }
   .check-src-list { margin: 4px 0 0; padding-inline-start: 17px; color: var(--ink-mute); font-size: .72rem; line-height: 1.5; }
@@ -2928,7 +2930,23 @@ function renderCheckChecklist(data, labels, intro) {
     const h3 = document.createElement('h3');
     h3.textContent = (sec.title || '') + ' (' + items.length + ')';
     wrap.appendChild(h3);
-    items.forEach(item => wrap.appendChild(checkItem(item, labels, sec.id)));
+    const groups = Array.isArray(sec.groups) ? sec.groups : [];
+    if (groups.length) {
+      groups.forEach(grp => {
+        const g = document.createElement('div');
+        g.className = 'check-group';
+        g.dataset.group = grp.id || '';
+        const gt = document.createElement('h5');
+        gt.className = 'check-group-title';
+        gt.textContent = grp.title || grp.id || '';
+        g.appendChild(gt);
+        const gitems = Array.isArray(grp.items) ? grp.items : [];
+        gitems.forEach(item => g.appendChild(checkItem(item, labels, sec.id)));
+        wrap.appendChild(g);
+      });
+    } else {
+      items.forEach(item => wrap.appendChild(checkItem(item, labels, sec.id)));
+    }
     checkChecklist.appendChild(wrap);
   });
 
